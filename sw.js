@@ -31,6 +31,7 @@ const PRECACHE = [
   'rewards.js',
   'rewards.css',
   'update-check.js',
+  'visit-counter.js',
   'practice/practice.css',
   'practice/state.js',
   'practice/audio.js',
