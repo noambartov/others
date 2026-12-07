@@ -3,6 +3,9 @@
 // (מפעילים בתור: אני, למי יש גישה: כל אחד). את הכתובת שמתקבלת שמים ב-ENDPOINT שב-visit-counter.js.
 // הגיליון "כניסות" מקבל שורה לכל טעינת דף; הגיליון "סיכום" מחשב ממנו סכומים לבד.
 
+/** @OnlyCurrentDoc */
+// מגביל את ההרשאה לגיליון הזה בלבד
+
 const LOG_SHEET = 'כניסות';
 const SUMMARY_SHEET = 'סיכום';
 const HEADERS = ['זמן', 'אתר', 'דף', 'הגיעו מ', 'מכשיר', 'ביקור ראשון'];
@@ -53,7 +56,7 @@ function setup() {
   if (!ss.getSheetByName(SUMMARY_SHEET)) {
     const s = ss.insertSheet(SUMMARY_SHEET, 0);
     s.setRightToLeft(true);
-    const L = "'" + LOG_SHEET + "'!A:F";
+    const L = `'${LOG_SHEET}'!A:F`;
     const blocks = [
       ['כניסות לפי אתר', `=QUERY(${L}, "select B, count(A) where A is not null group by B label count(A) 'כניסות'", 1)`],
       ['ב-7 הימים האחרונים', `=QUERY(${L}, "select B, count(A) where A > date '"&TEXT(TODAY()-7,"yyyy-mm-dd")&"' group by B label count(A) 'כניסות'", 1)`],

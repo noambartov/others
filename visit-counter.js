@@ -5,7 +5,7 @@
 // אותו קובץ מתאים גם לאתר אחר: מעתיקים אותו ומשנים את SITE.
 (function () {
   // הכתובת שמקבלים מ-Apps Script אחרי "פריסה" (נגמרת ב-/exec). ריק = לא סופרים
-  const ENDPOINT = '';
+  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbxRVIV47NvbUdMwBFHFoeFL36SnqYglsOrShJeSt2T9_vItUDrVe6Ol6n2fK-Mgzm3w/exec';
   const SITE = 'תורת המוזיקה';
   const SEEN_KEY = 'visit-counter-seen';
 
