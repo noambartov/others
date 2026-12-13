@@ -853,3 +853,16 @@ body.theme-clean .options-grid.melody-grid { --min-btn: 34px; --gap: 4px; }
 .prev-staff[hidden] { display: none; }
 .prev-answer { text-align: center; font-size: 16px; margin: 10px 0 4px; }
 .level-filter { padding: 0 0 14px !important; }
+
+/* כתיבה על החמשה: לוחצים על החמשה כדי לכתוב. הצליל הנבחר מוקף בעיגול עדין, ושגוי אחרי בדיקה באדום */
+.write-answers { flex-direction: column; gap: 8px; align-items: stretch; }
+.write-tools { display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
+.write-tools .acc-selector { margin: 0; }
+.write-tools .acc-btn { font-size: 16px; min-width: 40px; padding: 4px 10px; font-weight: 400; }
+.write-tools .acc-btn:disabled { opacity: 0.35; cursor: default; }
+#writeMoveBtns .acc-btn:last-child { font-size: 13px; }
+body.ex-write .staff-svg { touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.write-halo { fill: rgba(0, 0, 0, 0.08); }
+.write-note.wrong { color: #c62828; }
+.write-ghost { opacity: 0.35; }
+.write-sel { margin-inline-end: 12px; font-weight: 500; color: #222222; }

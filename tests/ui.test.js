@@ -127,6 +127,7 @@ async function answerCorrectly(page) {
     note: currentExercise.correctNote && { nameIndex: currentExercise.correctNote.nameIndex, acc: currentExercise.correctNote.acc },
     task: currentExercise.task || null,
     answer: currentExercise.answer,
+    write: currentExercise.write || null,
   }));
   const click = sel => page.locator(sel).click();
   const acc = (prefix, a) => a < 0 ? click(`#${prefix}Flat`) : a > 0 ? click(`#${prefix}Sharp`) : null;
@@ -142,6 +143,8 @@ async function answerCorrectly(page) {
     for (const d of rest) await click(`#melodyButtons .opt-btn[data-deg="${d}"]`);
   } else if (ex.task) {
     await click(`#optionsButtons .opt-btn[data-value="${ex.answer}"]`);
+  } else if (ex.write) {
+    await writeCorrectly(page);
   } else if (ex.type === 'progressions') {
     const q = await page.evaluate(() => ({ kind: currentExercise.kind, tokens: currentExercise.prog.tokens, ending: currentExercise.prog.ending }));
     if (q.kind === 'cad') await click(`#progButtons .opt-btn[data-name="${await page.evaluate(e => HarmonyCore.CADENCES[e], q.ending)}"]`);
@@ -172,6 +175,44 @@ async function answerCorrectly(page) {
   await page.waitForFunction(() => document.getElementById('feedback').classList.contains('success') && exerciseSolved);
 }
 
+// כתיבה על החמשה: נקודה במסך לשורה בחמשה (x ביחידות של ה-SVG)
+async function staffPoint(page, x, line) {
+  return page.evaluate(([x, line]) => {
+    const svg = document.getElementById('staffSvg');
+    const p = svg.createSVGPoint();
+    p.x = x;
+    p.y = 66 - line * 4;
+    const s = p.matrixTransform(svg.getScreenCTM());
+    return { x: s.x, y: s.y };
+  }, [x, line]);
+}
+
+async function tapStaff(page, x, line) {
+  const pt = await staffPoint(page, x, line);
+  await page.mouse.click(pt.x, pt.y);
+}
+
+const ACC_BTN = acc => `#writeAccBtns [data-acc="${acc}"]`;
+
+async function writeCorrectly(page) {
+  const t = await page.evaluate(() => ({ kind: currentExercise.write, target: currentExercise.target.map(n => ({ line: n.absLine, acc: n.acc })) }));
+  if (t.kind === 'scales') {
+    for (let k = 1; k < t.target.length; k++) {
+      const col = await page.evaluate(() => writeCols);
+      await tapStaff(page, col.x + k * col.step, t.target[k].line);
+      await page.locator(ACC_BTN(t.target[k].acc)).click();
+    }
+  } else {
+    // מוחקים מה שכבר נכתב, וכותבים מהצליל העליון למטה (כך לחיצה לא נופלת על צליל קיים)
+    while (await page.evaluate(() => writeNotes.length)) await page.locator('#writeMoveBtns button', { hasText: 'מחיקה' }).click();
+    for (const n of t.target.slice(1).reverse()) {
+      await tapStaff(page, 100, n.line);
+      await page.locator(ACC_BTN(n.acc)).click();
+    }
+  }
+  await page.locator('#writeSub .prog-check').click();
+}
+
 // אחרי תשובה נכונה מגיע תרגיל חדש (ואם נפתח שיר חדש באוסף, ממשיכים ממנו)
 async function waitForNextExercise(page) {
   await page.waitForFunction(() => {
@@ -192,7 +233,7 @@ async function audioWorks(page) {
   });
 }
 
-const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs'];
+const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'write'];
 const EAR_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes', 'progressions', 'degrees', 'melody'];
 
 for (const vp of Object.keys(VIEWPORTS)) {
@@ -334,6 +375,68 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('writing on the staff: tap, drag and arrows, accidentals, a wrong note is marked; scales get accidentals', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      await page.locator('#exTypeRow button[data-type="write"]').click();
+      await page.waitForFunction(() => currentExercise.write === 'intervals');
+      assert.match(await page.locator('#writeQuestion').textContent(), /^כתבו .* מעל /);
+      assert.ok(await page.locator(ACC_BTN(1)).isDisabled(), 'accidentals wait for a note');
+      const t = await page.evaluate(() => currentExercise.target.map(n => ({ line: n.absLine, acc: n.acc })));
+      const want = t[1];
+      // כותבים צליל אחד מתחת למקום, ובודקים: מסומן כשגוי
+      const off = want.line - 1 === t[0].line ? want.line + 1 : want.line - 1;
+      await tapStaff(page, 100, off);
+      assert.strictEqual(await page.evaluate(() => writeNotes.length), 1);
+      assert.ok(await page.locator('#writeSub .prog-check').isVisible(), 'check appears when all is written');
+      await page.locator('#writeSub .prog-check').click();
+      assert.strictEqual(await page.locator('#staffSvg .write-note.wrong').count(), 1, 'the wrong note is marked');
+      assert.strictEqual(await page.evaluate(() => exerciseSolved), false);
+      // גרירה למקום הנכון, ואז סימן ההיתק
+      const from = await staffPoint(page, 100, off);
+      const to = await staffPoint(page, 100, want.line);
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 4 });
+      await page.mouse.up();
+      assert.strictEqual(await page.evaluate(() => writeNotes[0].line), want.line, 'dragged to the right line');
+      // חץ למעלה ולמטה
+      await page.locator('#writeMoveBtns button').nth(1).click();
+      assert.strictEqual(await page.evaluate(() => writeNotes[0].line), want.line + 1);
+      await page.locator('#writeMoveBtns button').nth(0).click();
+      await page.locator(ACC_BTN(want.acc)).click();
+      assert.ok(await page.locator(ACC_BTN(want.acc)).evaluate(b => b.classList.contains('selected')));
+      await page.locator('#playAudioBtn').click();
+      await page.locator('#writeSub .prog-check').click();
+      await page.waitForFunction(() => document.getElementById('feedback').classList.contains('success') && exerciseSolved);
+      await waitForNextExercise(page);
+      // התרגיל הקודם: בחלון ההצצה התשובה כתובה על החמשה, והכתיבה בתרגיל הנוכחי לא נפגעת
+      await tapStaff(page, 100, await page.evaluate(() => currentExercise.target[1].absLine));
+      await page.locator('#prevBtn').click();
+      assert.ok(await page.locator('#prevStaff path').count() >= 3, 'previous answer on the staff');
+      assert.ok((await page.locator('#prevAnswer').textContent()).includes('–'), 'answer notes shown');
+      await page.locator('#prevDialog button', { hasText: 'חזרה' }).click();
+      assert.strictEqual(await page.evaluate(() => writeNotes.length), 1, 'current writing kept');
+      // משולשים, ספטאקורדים וסולמות
+      for (const what of ['chords', 'septachords', 'scales']) {
+        await page.locator('#settingsCollapse summary').click();
+        assert.ok(await page.locator('#writeWhatGroup').isVisible(), 'what to write');
+        await page.locator(`#writeWhatGroup .seg button[data-value="${what}"]`).click();
+        await page.locator('#settingsCollapse summary').click();
+        await page.waitForFunction(w => currentExercise.write === w, what);
+        if (what === 'scales') {
+          assert.strictEqual(await page.evaluate(() => writeNotes.length), 7, 'scale notes already written');
+          assert.ok(!(await page.locator('#writeMoveBtns').isVisible()), 'no moving in scales');
+          assert.ok(await page.locator('#writeSub .prog-check').isVisible());
+        }
+        await page.locator('#helpBtn').click();
+        assert.ok(await page.locator('#helpPopover.visible').count(), 'help gives a hint');
+        await answerCorrectly(page);
+        await waitForNextExercise(page);
+      }
+      noErrors(errors);
+      await close();
+    });
+
     test('harmonic progressions: chord by chord, hear a wrong choice, cadences, all stages fit the screen', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' });
       await page.locator('#exTypeRow button[data-type="progressions"]').click();
@@ -469,7 +572,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
       const levels = page.locator('#trainingPanel .level-item');
       const n = await levels.count();
-      assert.strictEqual(n, 11);
+      assert.strictEqual(n, 14);
       assert.match(await page.locator('#trainingPanel h2').textContent(), /אימון קריאה/);
       for (let i = 0; i < n; i++) {
         await page.evaluate(lv => startTraining(lv), i);
@@ -487,7 +590,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
-      assert.strictEqual(hist.length, 11);
+      assert.strictEqual(hist.length, 14);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem('mt_training_history')), null, 'ear history untouched');
       assert.ok(await page.evaluate(() => Rewards._load().passed.includes('read:0')));
       // לוח השלבים מראה את השיא

@@ -65,6 +65,7 @@
     { key: 'read:degrees', mode: 'read', type: 'degrees', name: 'דרגות בסולם' },
     { key: 'read:cadences', mode: 'read', type: 'cadences', name: 'קדנצות בתווים' },
     { key: 'read:keysigs', mode: 'read', type: 'keysigs', name: 'סימני מפתח' },
+    { key: 'read:write', mode: 'read', type: 'write', name: 'כתיבה על החמשה' },
     { key: 'ear:intervals', mode: 'ear', type: 'intervals', name: 'מרווחים' },
     { key: 'ear:chords', mode: 'ear', type: 'chords', name: 'משולשים' },
     { key: 'ear:septachords', mode: 'ear', type: 'septachords', name: 'ספטאקורדים' },

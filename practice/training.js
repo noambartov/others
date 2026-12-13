@@ -128,6 +128,19 @@ const READ_LEVELS = [
   ]},
   { name: 'רמה 11', desc: 'סימני מפתח, בשני הכיוונים', cats: [
     { label: 'סימני מפתח', type: 'keysigs', clef: 'rand' }
+  ]},
+  // כתיבה על החמשה
+  { name: 'רמה 12', desc: 'כתיבה: מרווחים', cats: [
+    { label: 'כתיבת מרווחים', type: 'write', clef: 'rand', spec: { what: 'intervals', items: READ_BASIC_INTERVALS } }
+  ]},
+  { name: 'רמה 13', desc: 'כתיבה: משולשים וסולמות', cats: [
+    { label: 'כתיבת משולשים', type: 'write', clef: 'rand', spec: { what: 'chords' } },
+    { label: 'כתיבת סולמות', type: 'write', clef: 'rand', spec: { what: 'scales', items: ['major', 'minor_natural', 'minor_harmonic'] } }
+  ]},
+  { name: 'רמה 14', desc: 'כתיבה: כל המרווחים, ספטאקורדים וסולמות', cats: [
+    { label: 'כתיבת מרווחים', type: 'write', clef: 'rand', spec: { what: 'intervals' } },
+    { label: 'כתיבת ספטאקורדים', type: 'write', clef: 'rand', spec: { what: 'septachords' } },
+    { label: 'כתיבת סולמות', type: 'write', clef: 'rand', spec: { what: 'scales' } }
   ]}
 ];
 const READ_HISTORY_KEY = 'mt_read_training_history';
@@ -177,7 +190,7 @@ function setAppMode(mode, initial = false) {
   currentExercise = null;
   updatePrevButton();
   const exType = document.getElementById('exType');
-  const readOnly = ['note_id', 'keysigs', 'cadences'], earOnly = ['progressions', 'melody'];
+  const readOnly = ['note_id', 'keysigs', 'cadences', 'write'], earOnly = ['progressions', 'melody'];
   if ((!isReadMode(mode) && readOnly.includes(exType.value)) || (isReadMode(mode) && earOnly.includes(exType.value))) {
     exType.value = 'intervals';
     onExerciseTypeChange();
@@ -199,7 +212,7 @@ function setAppMode(mode, initial = false) {
 }
 
 // סינון השלבים לפי קטגוריה (אותן קטגוריות כמו בתרגול החופשי). שלב עם כמה סוגים מופיע בכל אחד מהם
-const LEVEL_TYPE_ORDER = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'melody', 'progressions'];
+const LEVEL_TYPE_ORDER = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'write', 'melody', 'progressions'];
 const levelTypes = lv => lv.cats.map(c => c.type);
 function levelFilterKey() { return 'mt_level_filter_' + (isReadMode() ? 'read' : 'ear'); }
 function setLevelFilter(type) {
@@ -247,7 +260,7 @@ function showLevelPicker() {
 function buildTrainingPlan(level) {
   const cats = trainLevels()[level].cats.map(c => ({
     label: c.label, type: c.type, pool: c.ids ? structsById(c.type, c.ids) : [], inversions: c.inversions || [0], play: c.play || null,
-    clef: c.clef || null, acc: c.acc || null, stage: c.stage || null, kind: c.kind || null, task: c.task || null
+    clef: c.clef || null, acc: c.acc || null, stage: c.stage || null, kind: c.kind || null, task: c.task || null, spec: c.spec || null
   }));
   const plan = [];
   for (let i = 0; i < TRAINING_LENGTH; i++) plan.push(cats[i % cats.length]);
@@ -280,7 +293,7 @@ function currentSkill() {
 function itemDetail() {
   const ex = currentExercise;
   if (!ex) return null;
-  if (ex.task || ex.type === 'melody') return { item: ex.itemLabel, chose: null };
+  if (ex.task || ex.type === 'melody' || ex.write) return { item: ex.itemLabel, chose: null };
   if (ex.prog && ex.kind === 'prog') {
     const chord = firstWrong && firstWrong.kind === 'chord';
     return { item: chord ? firstWrong.heard : 'מהלך', chose: chord ? firstWrong.label : null };
