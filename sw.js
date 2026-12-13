@@ -38,6 +38,8 @@ const PRECACHE = [
   'practice/notation.js',
   'practice/settings.js',
   'practice/exercise.js',
+  'practice/compare.js',
+  'practice/degrees.js',
   'practice/training.js',
   'practice/progressions.js',
   'practice/hints.js',

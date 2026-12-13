@@ -62,6 +62,7 @@
     { key: 'read:septachords', mode: 'read', type: 'septachords', name: 'ספטאקורדים' },
     { key: 'read:scales', mode: 'read', type: 'scales', name: 'סולמות' },
     { key: 'read:modes', mode: 'read', type: 'modes', name: 'מודוסים' },
+    { key: 'read:degrees', mode: 'read', type: 'degrees', name: 'דרגות בסולם' },
     { key: 'ear:intervals', mode: 'ear', type: 'intervals', name: 'מרווחים' },
     { key: 'ear:chords', mode: 'ear', type: 'chords', name: 'משולשים' },
     { key: 'ear:septachords', mode: 'ear', type: 'septachords', name: 'ספטאקורדים' },

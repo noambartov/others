@@ -58,7 +58,7 @@ const EAR_LEVELS = [
     { label: 'ספטאקורדים', type: 'septachords', ids: T.CATALOG.septachords.map(x => x.id), inversions: [0, 1, 2, 3], play: 'random' },
     { label: 'מודוסים', type: 'modes', ids: T.CATALOG.modes.map(x => x.id) }
   ]}
-].concat(progressionLevels());
+].concat(progressionLevels()).concat(compareLevels());
 
 // מהלכים הרמוניים: שלב לכל נושא, לפי סדר הספר של אלדוול ושכטר. כל שלב כולל את כל מה שלפניו.
 // מהשלב של הסובדומיננטה, רבע מהתרגילים הם שאלות "איך זה נגמר?"
@@ -103,6 +103,9 @@ const READ_LEVELS = [
   { name: 'רמה 8', desc: 'כל הספטאקורדים וההיפוכים, מודוסים', cats: [
     { label: 'ספטאקורדים', type: 'septachords', ids: T.CATALOG.septachords.map(x => x.id), inversions: [0, 1, 2, 3], clef: 'rand' },
     { label: 'מודוסים', type: 'modes', ids: T.CATALOG.modes.map(x => x.id), clef: 'rand' }
+  ]},
+  { name: 'רמה 9', desc: 'דרגות בסולם, מז׳ור ומינור', cats: [
+    { label: 'דרגות', type: 'degrees', clef: 'rand' }
   ]}
 ];
 const READ_HISTORY_KEY = 'mt_read_training_history';
@@ -148,7 +151,7 @@ function setAppMode(mode, initial = false) {
   document.getElementById('displayMode').value = isReadMode(mode) ? 'both' : 'audio_only';
   training = null;
   const exType = document.getElementById('exType');
-  if ((!isReadMode(mode) && exType.value === 'note_id') || (isReadMode(mode) && exType.value === 'progressions')) {
+  if ((!isReadMode(mode) && (exType.value === 'note_id' || exType.value === 'degrees')) || (isReadMode(mode) && exType.value === 'progressions')) {
     exType.value = 'intervals';
     onExerciseTypeChange();
   } else if (spellingChanged && exType.value === 'intervals') {
@@ -174,10 +177,18 @@ function showLevelPicker() {
   document.getElementById('practiceArea').style.display = 'none';
   panel.style.display = 'block';
   updateTopbarProgress();
-  const items = trainLevels().map((lv, i, all) => {
+  // שלבי ההשוואה נשמרים בסוף הרשימה (כדי שמספרי הרמות הקיימות לא ישתנו בהיסטוריה), אבל מוצגים ראשונים
+  const levels = trainLevels();
+  const compareFirst = levels.map((lv, i) => i).filter(i => levels[i].pass)
+    .concat(levels.map((lv, i) => i).filter(i => !levels[i].pass));
+  const items = compareFirst.map((i, k) => {
+    const lv = levels[i];
+    const prev = k > 0 ? levels[compareFirst[k - 1]] : null;
     const runs = history.filter(h => h.level === i);
     const best = runs.length ? Math.max(...runs.map(h => Math.round(100 * h.correct / h.total))) : null;
-    const head = lv.group && (i === 0 || all[i - 1].group !== lv.group) ? `<h3 class="level-group">${lv.group}</h3>` : '';
+    const groupName = lv.group || (levels.some(l => l.pass) ? 'רמות' : null);
+    const prevGroup = prev ? (prev.group || 'רמות') : null;
+    const head = groupName && groupName !== prevGroup ? `<h3 class="level-group">${groupName}</h3>` : '';
     return `${head}<button class="level-item" onclick="startTraining(${i})">
       <div><div class="lv-name">${lv.name}</div><div class="lv-desc">${lv.desc}</div></div>
       <div class="lv-best">${best === null ? '' : 'שיא ' + best + '%'}</div>
@@ -191,7 +202,7 @@ function showLevelPicker() {
 function buildTrainingPlan(level) {
   const cats = trainLevels()[level].cats.map(c => ({
     label: c.label, type: c.type, pool: c.ids ? structsById(c.type, c.ids) : [], inversions: c.inversions || [0], play: c.play || null,
-    clef: c.clef || null, acc: c.acc || null, stage: c.stage || null, kind: c.kind || null
+    clef: c.clef || null, acc: c.acc || null, stage: c.stage || null, kind: c.kind || null, task: c.task || null
   }));
   const plan = [];
   for (let i = 0; i < TRAINING_LENGTH; i++) plan.push(cats[i % cats.length]);
@@ -209,6 +220,7 @@ function startTraining(level) {
   document.getElementById('practiceArea').style.display = 'flex';
   currentExercise = null;
   goToNextExercise();
+  showLevelIntro(trainLevels()[level]);
 }
 
 // המיומנות של התרגיל הנוכחי, לפי מה שמוצג: חמשה = קריאה, השמעה בלבד = שמיעה
@@ -222,6 +234,7 @@ function currentSkill() {
 function itemDetail() {
   const ex = currentExercise;
   if (!ex) return null;
+  if (ex.task) return { item: ex.itemLabel, chose: null };
   if (ex.prog && ex.kind === 'prog') {
     const chord = firstWrong && firstWrong.kind === 'chord';
     return { item: chord ? firstWrong.heard : 'מהלך', chose: chord ? firstWrong.label : null };
@@ -236,7 +249,7 @@ function startDailyMix(items) {
   const invs = { chords: [0, 1, 2], septachords: [0, 1, 2, 3] };
   const plan = items.map(it => ({
     label: it.label, type: it.type, display: it.mode === 'read' ? 'both' : 'audio_only',
-    pool: it.type === 'note_id' || it.type === 'progressions' ? [] : (it.mode === 'read' ? BASE_STRUCTURES[it.type] : earStructures(it.type)),
+    pool: it.type === 'note_id' || it.type === 'degrees' || it.type === 'progressions' ? [] : (it.mode === 'read' ? BASE_STRUCTURES[it.type] : earStructures(it.type)),
     inversions: invs[it.type] || [0], play: null,
     stage: it.type === 'progressions' ? Number(document.getElementById('progStageSelect').value) : null,
     kind: it.type === 'progressions' ? 'prog' : null
@@ -253,10 +266,10 @@ function startDailyMix(items) {
 
 function recordTrainingResult() {
   const ex = currentExercise;
-  const hasInv = ex.inversionsPool && ex.inversionsPool.length > 1 && !inversionIrrelevant(ex.type, ex.struct);
+  const hasInv = !ex.task && ex.inversionsPool && ex.inversionsPool.length > 1 && !inversionIrrelevant(ex.type, ex.struct);
   training.results.push({
     category: ex.category,
-    item: ex.struct ? ex.struct.name : ex.correctNote.name,
+    item: ex.itemLabel || (ex.struct ? ex.struct.name : ex.correctNote.name),
     inversion: hasInv ? INVERSIONS_DATA[ex.type].find(i => i.id === ex.inversion).name : null,
     clef: ex.clef,
     correct: !firstWrong,
@@ -347,15 +360,19 @@ function showTrainingReport(partial = false) {
 
   const strong = byItem.filter(g => g.correct === g.total && g.total >= 2).map(g => g.key);
   const weak = byItem.filter(g => g.correct / g.total < 0.7).map(g => g.key);
-  const hasNext = !t.daily && t.level < levels.length - 1;
+  const passAt = (!t.daily && levels[t.level].pass) || 85;
+  // שלבי ההשוואה: "הבא" הוא השלב הבא בשלבי ההשוואה, ושאר הרמות כמו קודם
+  const hasNext = !t.daily && t.level < levels.length - 1 && !!levels[t.level + 1].pass === !!levels[t.level].pass;
   let advice;
   if (partial) {
     advice = total ? `ענית על ${total} מתוך ${t.plan.length} תרגילים. ההמלצה לרמה הבאה תופיע בסוף האימון.` : 'עוד לא ענית על אף תרגיל.';
   } else if (t.daily) {
     const weakCats = byCat.filter(g => g.correct / g.total < 0.75).map(g => g.key);
     advice = weakCats.length ? `כדאי לחזק: ${weakCats.join(', ')}. התרגול של מחר ייתן להן יותר מקום.` : 'מצוין. כל המיומנויות שבחרת עברו טוב.';
-  } else if (pct >= 85) {
+  } else if (pct >= passAt) {
     advice = hasNext ? 'מצוין. אפשר לעבור לרמה הבאה.' : 'מצוין. סיימת את הרמה הגבוהה ביותר.';
+  } else if (pct >= 85 && passAt > 85) {
+    advice = 'כמעט שם. בהשוואה של שתי אפשרויות עוברים ב-' + passAt + '%, כי גם ניחוש נותן חצי. עוד סבב אחד.';
   } else if (weak.length) {
     advice = 'כדאי לחזור על הרמה הזו, עם דגש על מה שמופיע למטה בחיזוק.';
   } else {
@@ -376,8 +393,8 @@ function showTrainingReport(partial = false) {
   const actionsHtml = actions || (partial
     ? `<button class="primary" onclick="resumeTraining()">המשך אימון</button>
       <button onclick="endTraining()">סיום אימון</button>`
-    : `${hasNext && pct >= 85 ? `<button class="primary" onclick="startTraining(${t.level + 1})">לרמה הבאה</button>` : ''}
-      <button class="${hasNext && pct >= 85 ? '' : 'primary'}" onclick="startTraining(${t.level})">שוב ברמה הזו</button>
+    : `${hasNext && pct >= passAt ? `<button class="primary" onclick="startTraining(${t.level + 1})">לרמה הבאה</button>` : ''}
+      <button class="${hasNext && pct >= passAt ? '' : 'primary'}" onclick="startTraining(${t.level})">שוב ברמה הזו</button>
       <button onclick="showLevelPicker()">כל הרמות</button>`);
   panel.innerHTML = `<h2>${t.daily ? 'תרגול יומי' : (t.read ? 'קריאה, ' : '') + levels[t.level].name}: ${partial ? 'דוח עד כה' : 'סיכום'}</h2>
     ${total ? `<div class="report-score">${pct}%</div>
