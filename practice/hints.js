@@ -105,6 +105,7 @@ const CLEF_HINTS = {
 
 function buildHintSteps() {
   const ex = currentExercise;
+  if (ex.task) return [];
   if (ex.keySig) return keySigHintSteps(ex.keySig);
   if (ex.prog) return progressionHintSteps();
   const ear = document.getElementById('displayMode').value === 'audio_only';
@@ -176,7 +177,9 @@ function revealAnswer() {
     popover.classList.add('visible');
     return;
   }
-  if (currentExercise.type === 'note_id') {
+  if (currentExercise.task) {
+    text = currentExercise.answerText;
+  } else if (currentExercise.type === 'note_id') {
     const n = currentExercise.correctNote;
     let name = NOTE_NAMES[n.nameIndex].eng + ' / ' + NOTE_NAMES[n.nameIndex].name;
     let accStr = n.acc === 1 ? ' דיאז' : (n.acc === -1 ? ' במול' : '');

@@ -21,9 +21,9 @@ function renderStaff(ex) {
 
   const isScaleOrMode = (ex.type === 'scales' || ex.type === 'modes');
   // במסך צר חמשה קצרה לצליל/מרווח/אקורד, כדי שהתווים לא יתכווצו
-  const width = ex.keySig || (!isScaleOrMode && container.clientWidth < 560) ? 240 : 520;
+  const width = ex.degKey ? 300 : ex.keySig || (!isScaleOrMode && container.clientWidth < 560) ? 240 : 520;
   svg.setAttribute('viewBox', `0 0 ${width} 110`);
-  const startX = isScaleOrMode ? 85 : (width === 520 ? 260 : 140);
+  const startX = isScaleOrMode ? 85 : ex.degKey ? 200 : (width === 520 ? 260 : 140);
   const spacing = isScaleOrMode ? 48 : 0;
 
   for (let i = 0; i < 5; i++) {
@@ -34,9 +34,10 @@ function renderStaff(ex) {
 
   svgContent += T.svg.clef(ex.clef, 35, STAFF);
 
-  if (ex.keySig) {
-    T.keySignatureLines(ex.clef, ex.keySig.accType, ex.keySig.accCount).forEach((line, i) => {
-      svgContent += T.svg.accidental(ex.keySig.accType, 70 + i * 11, 66 - line * 4, STAFF.space);
+  const sig = ex.keySig || ex.degKey;
+  if (sig) {
+    T.keySignatureLines(ex.clef, sig.accType, sig.accCount).forEach((line, i) => {
+      svgContent += T.svg.accidental(sig.accType, 70 + i * 11, 66 - line * 4, STAFF.space);
     });
   }
 
@@ -54,9 +55,11 @@ function renderStaff(ex) {
 
     svgContent += T.svg.ledgerLines(noteX, n.absLine, STAFF, 8);
 
-    if (n.acc !== 0) {
+    // עם סימני מפתח: סימן היתק רק כשהצליל שונה ממה שבמפתח (כולל בקר)
+    const shownAcc = ex.keyAcc ? (n.acc === ex.keyAcc[n.nameIndex] ? null : n.acc) : (n.acc !== 0 ? n.acc : null);
+    if (shownAcc !== null) {
       let accRightX = accBeside ? noteX - 7 : baseX - 7 - (layout ? layout[idx].accColumn * 11 : 0);
-      svgContent += T.svg.accidental(n.acc, accRightX, y, STAFF.space);
+      svgContent += T.svg.accidental(shownAcc, accRightX, y, STAFF.space);
     }
 
     svgContent += T.svg.notehead(noteX, y, STAFF.space);
@@ -69,7 +72,7 @@ window.addEventListener('resize', () => { if (currentExercise) renderStaff(curre
 
 function updateFirstNoteButtonUI() {
   const btn = document.getElementById('playFirstNoteBtn');
-  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.keySig || currentExercise.prog) {
+  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.keySig || currentExercise.prog || currentExercise.task) {
     btn.style.display = 'none';
     return;
   }

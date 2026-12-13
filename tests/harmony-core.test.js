@@ -83,7 +83,7 @@ for (let stage = 1; stage <= H.TOPICS.length; stage++) {
 test('cadence questions appear from the subdominant stage, deceptive with the sixth degree', () => {
   assert.deepStrictEqual(H.cadenceOptions(H.flagsFor(4)).map(c => c.id), ['auth', 'half', 'plag']);
   assert.ok(H.cadenceOptions(H.flagsFor(6)).some(c => c.id === 'dec'));
-  assert.strictEqual(H.CADENCES.dec, 'קדנצה מדומה');
+  assert.strictEqual(H.CADENCES.dec, 'סיום מדומה');
 });
 
 test('stage 1 buttons are only I and V', () => {

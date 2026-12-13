@@ -17,11 +17,13 @@ const AUDIO_RANGE_TYPES = ['intervals', 'chords', 'septachords'];
 function generateExercise(cfg = null) {
   const type = cfg ? cfg.type : document.getElementById('exType').value;
   if (type === 'progressions') return progressionExercise(cfg);
+  if (cfg && cfg.task && cfg.task !== 'id') return compareExercise(cfg);
   let clefSelectVal = cfg && cfg.clef ? cfg.clef : document.getElementById('clefSelect').value;
   let clef = clefSelectVal === 'rand' ? (Math.random() < 0.5 ? 'sol' : 'fa') : clefSelectVal;
   // סולמות ומודוסים במושמע בלבד: רק מפתח סול, עד שני קווי עזר מעל החמשה (דו6)
   const audioScale = document.getElementById('displayMode').value === 'audio_only' && (type === 'scales' || type === 'modes');
   if (audioScale) clef = 'sol';
+  if (type === 'degrees') return degreeExercise(clef === 'alto' ? 'sol' : clef);
 
   if (type === 'note_id') {
     const accOption = cfg && cfg.acc ? cfg.acc : document.getElementById('accidentalSelect').value;
@@ -151,6 +153,8 @@ function exerciseKey(ex) {
 }
 
 function startPractice() {
+  // שורת הפתיחה של שלב מוצגת רק בתרגיל הראשון שלו
+  hideLevelIntro();
   // לא חוזרים על אותו תרגיל פעמיים ברצף, כדי שיהיה ברור שהתחלף
   const prevKey = currentExercise ? exerciseKey(currentExercise) : null;
   const cfg = training ? training.plan[training.index] : null;
@@ -202,8 +206,12 @@ function setupAnswerUI() {
   chordArea.style.display = 'none';
   modeArea.style.display = 'none';
   noteArea.style.display = 'none';
+  document.getElementById('taskQuestion').hidden = true;
 
-  if (currentExercise.type === 'progressions') {
+  if (currentExercise.task) {
+    stdArea.style.display = 'block';
+    setupTaskUI();
+  } else if (currentExercise.type === 'progressions') {
     progArea.style.display = 'flex';
     setupProgressionUI();
   } else if (currentExercise.type === 'chords' || currentExercise.type === 'septachords') {
@@ -263,7 +271,18 @@ function showWrongFeedback(text, struct, inversion) {
   btn.className = 'hear-choice';
   btn.textContent = 'לשמוע מה שבחרתי';
   btn.onclick = () => playExerciseNotes(notes);
-  fb.append(btn);
+  // השוואה צמודה: מה שבחרתי ומיד אחריו מה שהושמע, כדי לשמוע את ההבדל
+  const cmp = document.createElement('button');
+  cmp.type = 'button';
+  cmp.className = 'hear-choice';
+  cmp.textContent = 'להשוות ביניהם';
+  cmp.onclick = () => {
+    const shown = ex;
+    playExerciseNotes(notes);
+    const gap = currentPlayDirection === 'harmonic' ? 1900 : notes.length * 350 + 1300;
+    setTimeout(() => { if (currentExercise === shown) playExerciseNotes(shown.notes); }, gap);
+  };
+  fb.append(btn, cmp);
 }
 
 function setupChordUI() {
@@ -293,9 +312,15 @@ function setupChordUI() {
   // כשיש רק היפוך אחד אפשרי (למשל רק מצב יסודי) אין מה לבחור: השאלה על ההיפוך לא מוצגת
   const singleInv = currentExercise.inversionsPool.length < 2;
   if (singleInv) selectedChordInv = currentExercise.inversion;
+  // סוג אחד בלבד (למשל השוואת היפוכים במז׳ור): שואלים רק על ההיפוך
+  const singleType = currentExercise.optionsPool.length < 2 && !singleInv;
+  if (singleType) { selectedChordType = currentExercise.struct.name; typeAnsweredCorrectly = true; }
+  document.getElementById('chordTypeTitle').style.display = singleType ? 'none' : '';
+  typeContainer.style.display = singleType ? 'none' : '';
   document.getElementById('chordInvTitle').style.display = singleInv ? 'none' : '';
   invContainer.style.display = singleInv ? 'none' : '';
   document.getElementById('chordTypeTitle').innerText = singleInv ? 'בחירת הטיפוס:' : '1. בחירת הטיפוס:';
+  document.getElementById('chordInvTitle').innerText = singleType ? 'בחירת ההיפוך:' : '2. בחירת ההיפוך:';
 }
 
 function inversionIrrelevant(type, struct) {

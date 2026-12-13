@@ -123,11 +123,15 @@ async function answerCorrectly(page) {
     inversion: currentExercise.inversion,
     root: currentExercise.notes[0] && { nameIndex: currentExercise.notes[0].nameIndex, acc: currentExercise.notes[0].acc },
     note: currentExercise.correctNote && { nameIndex: currentExercise.correctNote.nameIndex, acc: currentExercise.correctNote.acc },
+    task: currentExercise.task || null,
+    answer: currentExercise.answer,
   }));
   const click = sel => page.locator(sel).click();
   const acc = (prefix, a) => a < 0 ? click(`#${prefix}Flat`) : a > 0 ? click(`#${prefix}Sharp`) : null;
 
-  if (ex.type === 'progressions') {
+  if (ex.task) {
+    await click(`#optionsButtons .opt-btn[data-value="${ex.answer}"]`);
+  } else if (ex.type === 'progressions') {
     const q = await page.evaluate(() => ({ kind: currentExercise.kind, tokens: currentExercise.prog.tokens, ending: currentExercise.prog.ending }));
     if (q.kind === 'cad') await click(`#progButtons .opt-btn[data-name="${await page.evaluate(e => HarmonyCore.CADENCES[e], q.ending)}"]`);
     else {
@@ -141,7 +145,8 @@ async function answerCorrectly(page) {
     await acc('acc', ex.note.acc);
     await page.locator('#noteNameButtons .opt-btn').nth(ex.note.nameIndex).click();
   } else if (ex.type === 'chords' || ex.type === 'septachords') {
-    await click(`#chordTypeButtons .opt-btn[data-name="${ex.name}"]`);
+    const type = page.locator(`#chordTypeButtons .opt-btn[data-name="${ex.name}"]`);
+    if (await type.isVisible()) await type.click();
     const inv = page.locator(`#chordInvButtons .opt-btn[data-inv="${ex.inversion}"]`);
     if (await inv.isVisible()) await inv.click();
   } else if (ex.type === 'scales' || ex.type === 'modes') {
@@ -176,7 +181,7 @@ async function audioWorks(page) {
   });
 }
 
-const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes'];
+const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees'];
 const EAR_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes', 'progressions'];
 
 for (const vp of Object.keys(VIEWPORTS)) {
@@ -303,7 +308,8 @@ for (const vp of Object.keys(VIEWPORTS)) {
       for (let i = 0; i < 2; i++) {
         const right = await page.evaluate(() => currentExercise.struct.name);
         await page.locator(`#optionsButtons .opt-btn:not([data-name="${right}"])`).first().click();
-        await page.locator('#feedback .hear-choice').click();
+        await page.locator('#feedback .hear-choice', { hasText: 'לשמוע מה שבחרתי' }).click();
+        await page.locator('#feedback .hear-choice', { hasText: 'להשוות ביניהם' }).click();
         await answerCorrectly(page);
         await waitForNextExercise(page);
       }
@@ -358,7 +364,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#settingsCollapse summary').click();
       await page.waitForFunction(() => currentExercise.kind === 'cad');
       assert.ok(await page.locator('#progQuestion').isVisible(), 'cadence question');
-      assert.ok(await page.locator('#progButtons .opt-btn', { hasText: 'קדנצה מדומה' }).count(), 'deceptive cadence offered at stage 9');
+      assert.ok(await page.locator('#progButtons .opt-btn', { hasText: 'סיום מדומה' }).count(), 'deceptive cadence offered at stage 9');
       await answerCorrectly(page);
       await waitForNextExercise(page);
       noErrors(errors);
@@ -367,9 +373,9 @@ for (const vp of Object.keys(VIEWPORTS)) {
 
     test('harmonic progressions in step-by-step training: own group of stages, confusions in the report', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' });
-      assert.match(await page.locator('#trainingPanel .level-group').textContent(), /מהלכים הרמוניים/);
-      const stage = await page.evaluate(() => EAR_LEVELS.findIndex(l => l.group) + 3);
-      await page.locator('#trainingPanel .level-item').nth(stage).click();
+      assert.ok(await page.locator('#trainingPanel .level-group', { hasText: 'מהלכים הרמוניים' }).count(), 'progressions group');
+      const stage = await page.evaluate(() => EAR_LEVELS.findIndex(l => l.group === 'מהלכים הרמוניים') + 3);
+      await page.evaluate(lv => startTraining(lv), stage);
       assert.strictEqual(await page.evaluate(() => currentExercise.type), 'progressions');
       const q = await page.evaluate(() => ({ kind: currentExercise.kind, tokens: currentExercise.prog.tokens }));
       if (q.kind === 'prog') {
@@ -384,6 +390,46 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.evaluate(() => { training.index = training.plan.length; goToNextExercise(); });
       assert.ok(await page.locator('.report-score').isVisible(), 'report shown');
       if (q.kind === 'prog') assert.match(await page.locator('#trainingPanel').textContent(), /שמעת .+ וענית/);
+      noErrors(errors);
+      await close();
+    });
+
+    test('comparison stages: listed first, every stage plays and takes answers, wrong answers count', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' });
+      assert.match(await page.locator('#trainingPanel .level-group').first().textContent(), /השוואות/);
+      assert.match(await page.locator('#trainingPanel .level-item').first().textContent(), /טרצה גדולה מול אוקטבה/);
+      const stages = await page.evaluate(() => EAR_LEVELS.map((l, i) => l.pass ? i : -1).filter(i => i >= 0));
+      assert.ok(stages.length >= 20, 'comparison stages');
+      const tasks = new Set();
+      for (const lv of stages) {
+        await page.evaluate(i => startTraining(i), lv);
+        assert.ok(await page.locator('#levelIntro').isVisible(), 'intro line on a new stage');
+        for (let k = 0; k < 5; k++) {
+          tasks.add(await page.evaluate(() => currentExercise.task || 'id'));
+          await page.evaluate(() => playCurrentExercise());
+          await answerCorrectly(page);
+          await waitForNextExercise(page);
+        }
+        assert.ok(!(await page.locator('#levelIntro').isVisible()), 'intro gone after answering');
+        await page.evaluate(() => { training.index = training.plan.length; goToNextExercise(); });
+        assert.ok(await page.locator('.report-score').isVisible(), 'report shown');
+      }
+      for (const t of ['id', 'which', 'same', 'changed', 'bass']) assert.ok(tasks.has(t), 'task seen: ' + t);
+
+      // טעות בשאלת השוואה נספרת, והתשובה בעזרה מסבירה
+      await page.evaluate(i => {
+        startTraining(i);
+        training.plan = training.plan.map(c => Object.assign({}, c, { task: 'changed' }));
+        training.index = 0; goToNextExercise();
+      }, await page.evaluate(() => EAR_LEVELS.findIndex(l => l.pass && l.desc.includes('מז׳ור מול מינור'))));
+      const wrong = await page.evaluate(() => currentExercise.taskOptions.find(o => o.value !== currentExercise.answer).value);
+      await page.locator(`#optionsButtons .opt-btn[data-value="${wrong}"]`).click();
+      assert.ok(await page.locator('#feedback.error').isVisible());
+      await page.locator('#helpBtn').click();
+      assert.match(await page.locator('#helpPopover').textContent(), /הצליל .+ (עלה|ירד)/);
+      await answerCorrectly(page);
+      await waitForNextExercise(page);
+      assert.strictEqual(await page.evaluate(() => training.results[0].correct), false);
       noErrors(errors);
       await close();
     });
@@ -411,7 +457,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
       const levels = page.locator('#trainingPanel .level-item');
       const n = await levels.count();
-      assert.strictEqual(n, 8);
+      assert.strictEqual(n, 9);
       assert.match(await page.locator('#trainingPanel h2').textContent(), /אימון קריאה/);
       for (let i = 0; i < n; i++) {
         await page.evaluate(lv => startTraining(lv), i);
@@ -429,7 +475,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
-      assert.strictEqual(hist.length, 8);
+      assert.strictEqual(hist.length, 9);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem('mt_training_history')), null, 'ear history untouched');
       assert.ok(await page.evaluate(() => Rewards._load().passed.includes('read:0')));
       // לוח השלבים מראה את השיא

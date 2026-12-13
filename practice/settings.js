@@ -9,6 +9,7 @@ function clearWrongButtons() {
 function closeSettings() {
   const settings = document.getElementById('settingsCollapse');
   settingsDirty = false;
+  updatePlayLabel();
   if (settings) settings.removeAttribute('open');
 }
 
@@ -20,11 +21,13 @@ let applySoonTimer = null;
   const settings = document.getElementById('settingsCollapse');
   const markDirty = () => {
     settingsDirty = true;
+    updatePlayLabel();
     // כמה שינויים ברצף (למשל "בחר הכל") מתחלפים פעם אחת
     clearTimeout(applySoonTimer);
     applySoonTimer = setTimeout(() => {
       if (!settingsDirty || isTrainMode() || isEarMode()) return;
       settingsDirty = false;
+      updatePlayLabel();
       goToNextExercise();
     }, 0);
   };
@@ -33,9 +36,20 @@ let applySoonTimer = null;
   settings.addEventListener('toggle', () => {
     if (settings.open || !settingsDirty) return;
     settingsDirty = false;
+    updatePlayLabel();
     if (!isTrainMode()) goToNextExercise();
   });
 })();
+
+// הכוונה קטנה בלי טקסט נוסף: אחרי שינוי הגדרה בשמיעה, כפתור ההשמעה אומר "תרגיל חדש"
+function updatePlayLabel() {
+  const fresh = settingsDirty && !isTrainMode();
+  const label = fresh ? 'תרגיל חדש' : 'השמע';
+  const big = document.querySelector('.big-play-label');
+  if (big) big.textContent = label;
+  const btn = document.getElementById('playAudioBtn');
+  if (btn) btn.textContent = label;
+}
 
 function isEarMode() {
   return document.getElementById('displayMode').value === 'audio_only';
@@ -116,11 +130,11 @@ function onExerciseTypeChange() {
     optGroup.style.display = 'none';
     accGroup.style.display = 'none';
     intervalFmtGroup.style.display = 'none';
-  } else if (type === 'note_id') {
+  } else if (type === 'note_id' || type === 'degrees') {
     invGroup.style.display = 'none';
     playGroup.style.display = 'none';
     optGroup.style.display = 'none';
-    accGroup.style.display = 'flex';
+    accGroup.style.display = type === 'note_id' ? 'flex' : 'none';
     intervalFmtGroup.style.display = 'none';
   } else if (type === 'scales' || type === 'modes') {
     invGroup.style.display = 'none';
@@ -228,7 +242,7 @@ function buildShareParams() {
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length && on.length < pills.length) params.set('inv', on.map(el => el.dataset.value).join(','));
   }
-  if (type !== 'note_id' && !keySigMode()) {
+  if (type !== 'note_id' && type !== 'degrees' && !keySigMode()) {
     const pills = Array.from(document.querySelectorAll('#optionsTags .tag-pill'));
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length && on.length < pills.length) {
@@ -248,7 +262,7 @@ function shareSummary() {
     const sel = document.getElementById('progStageSelect');
     return text + ': עד ' + sel.options[sel.selectedIndex].textContent;
   }
-  if (type !== 'note_id') {
+  if (type !== 'note_id' && type !== 'degrees') {
     const pills = Array.from(document.querySelectorAll('#optionsTags .tag-pill'));
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length < pills.length) text += ': ' + on.map(el => el.textContent).join(', ');
@@ -258,7 +272,7 @@ function shareSummary() {
 
 function shareCurrentExercise() {
   const type = document.getElementById('exType').value;
-  if (type !== 'note_id' && type !== 'progressions' && !keySigMode() && !document.querySelector('#optionsTags .tag-pill.active')) {
+  if (type !== 'note_id' && type !== 'degrees' && type !== 'progressions' && !keySigMode() && !document.querySelector('#optionsTags .tag-pill.active')) {
     alert('יש לבחור לפחות אפשרות אחת לתרגול!');
     return;
   }
