@@ -12,18 +12,44 @@ function closeSettings() {
   if (settings) settings.removeAttribute('open');
 }
 
-// שינוי בהגדרות נכנס לתוקף כשסוגרים אותן, בלי כפתור "תרגיל חדש"
+// שינוי בהגדרות נכנס לתוקף בלי כפתור "תרגיל חדש":
+// בקריאה (חמשה) התרגיל מתחלף מיד; בשמיעה, בלחיצה הבאה על "השמע" או כשסוגרים את ההגדרות
 let settingsDirty = false;
+let applySoonTimer = null;
 (function watchSettings() {
   const settings = document.getElementById('settingsCollapse');
-  settings.addEventListener('change', e => { if (e.target.id !== 'instrumentSelect') settingsDirty = true; });
-  settings.addEventListener('click', e => { if (e.target.closest('.tag-pill, .tag-selector-header button')) settingsDirty = true; });
+  const markDirty = () => {
+    settingsDirty = true;
+    // כמה שינויים ברצף (למשל "בחר הכל") מתחלפים פעם אחת
+    clearTimeout(applySoonTimer);
+    applySoonTimer = setTimeout(() => {
+      if (!settingsDirty || isTrainMode() || isEarMode()) return;
+      settingsDirty = false;
+      goToNextExercise();
+    }, 0);
+  };
+  settings.addEventListener('change', e => { if (e.target.id !== 'instrumentSelect') markDirty(); });
+  settings.addEventListener('click', e => { if (e.target.closest('.tag-pill, .tag-selector-header button')) markDirty(); });
   settings.addEventListener('toggle', () => {
     if (settings.open || !settingsDirty) return;
     settingsDirty = false;
     if (!isTrainMode()) goToNextExercise();
   });
 })();
+
+function isEarMode() {
+  return document.getElementById('displayMode').value === 'audio_only';
+}
+
+// כפתורי ההשמעה: אם שונו הגדרות, מתחילים תרגיל חדש בהגדרות החדשות (והוא מושמע), אחרת משמיעים שוב
+function playOrApplySettings() {
+  if (settingsDirty && !isTrainMode()) {
+    closeSettings();
+    goToNextExercise();
+    return;
+  }
+  playCurrentExercise();
+}
 
 // הגדרות עם מעט אפשרויות: כפתורים במקום תפריט נפתח. ה-select נשאר מוסתר ומקור האמת
 function buildSegmentedSettings() {

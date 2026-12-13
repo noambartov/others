@@ -182,7 +182,7 @@
 
   <div class="card practice-area" id="practiceArea">
     <div class="action-bar">
-      <button class="play-btn" id="playAudioBtn" onclick="playCurrentExercise()">השמע</button>
+      <button class="play-btn" id="playAudioBtn" onclick="playOrApplySettings()">השמע</button>
       <button class="play-btn" id="playFirstNoteBtn" onclick="playFirstNoteOnly()" style="display:none;">צליל ראשון</button>
       <button class="next-btn" onclick="skipExercise()">לתרגיל הבא</button>
       <button class="share-btn no-train" onclick="shareCurrentExercise()">שתף</button>
@@ -195,7 +195,7 @@
     </div>
     
     <div class="big-play-wrap" id="bigPlayWrap" style="display:none;">
-      <button class="big-play" onclick="playCurrentExercise()" aria-label="השמע">
+      <button class="big-play" onclick="playOrApplySettings()" aria-label="השמע">
         <svg viewBox="0 0 24 24" width="38" height="38"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
       </button>
       <div class="big-play-label">השמע</div>

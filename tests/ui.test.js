@@ -221,6 +221,35 @@ for (const vp of Object.keys(VIEWPORTS)) {
       });
     }
 
+    test('settings apply at once: reading changes right away, listening on the next play', async () => {
+      // קריאה: שינוי מפתח מחליף את התרגיל בלי לסגור את ההגדרות
+      let { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      await page.locator('#exTypeRow button[data-type="note_id"]').click();
+      await page.locator('#settingsCollapse summary').click();
+      await page.locator('#clefSelect + .seg button[data-value="fa"]').click();
+      await page.waitForFunction(() => currentExercise && currentExercise.clef === 'fa');
+      assert.ok(await page.evaluate(() => document.getElementById('settingsCollapse').open), 'settings stay open');
+      noErrors(errors);
+      await close();
+
+      // שמיעה: השינוי נכנס לתוקף בלחיצה על "השמע", שמתחילה תרגיל חדש וסוגרת את ההגדרות
+      ({ page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' }));
+      await page.locator('#exTypeRow button[data-type="chords"]').click();
+      await page.locator('#settingsCollapse summary').click();
+      await page.locator('#playModeGroup .seg button').last().click();
+      await page.evaluate(() => { window.__ex = currentExercise; });
+      await page.locator('.big-play').click();
+      await page.waitForFunction(() => currentExercise !== window.__ex);
+      assert.ok(!(await page.evaluate(() => document.getElementById('settingsCollapse').open)), 'settings closed');
+      // בלי שינוי, "השמע" רק משמיע שוב את אותו תרגיל
+      await page.evaluate(() => { window.__ex = currentExercise; });
+      await page.locator('.big-play').click();
+      await page.waitForTimeout(300);
+      assert.ok(await page.evaluate(() => currentExercise === window.__ex), 'same exercise replayed');
+      noErrors(errors);
+      await close();
+    });
+
     test('alto clef in reading: notes, intervals and the C clef glyph', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
       for (const type of ['note_id', 'intervals']) {
