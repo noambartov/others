@@ -43,6 +43,7 @@ const PRECACHE = [
   'practice/cadences.js',
   'practice/training.js',
   'practice/progressions.js',
+  'practice/tonal.js',
   'practice/hints.js',
   'practice/main.js',
   'icons/metronome.svg',

@@ -9,7 +9,9 @@ function renderStaff(ex) {
   // בשמיעה יש כפתור גדול, אז הכפתור הקטן בשורה נחוץ רק בקריאה
   // בסימני מפתח בלבד אין מה להשמיע: זה היה מסגיר אם זה מז׳ור או מינור
   document.getElementById('playAudioBtn').style.display = dispMode === 'audio_only' || ex.keySig ? 'none' : '';
-  if (dispMode === 'audio_only') {
+  // בהכתבה כותבים על החמשה גם בשמיעה
+  const melodic = ex.type === 'melody';
+  if (dispMode === 'audio_only' && !melodic) {
     container.style.display = 'none';
     return;
   }
@@ -26,12 +28,13 @@ function renderStaff(ex) {
   
   let svgContent = '';
 
-  const isScaleOrMode = (ex.type === 'scales' || ex.type === 'modes');
+  const isScaleOrMode = (ex.type === 'scales' || ex.type === 'modes' || melodic);
+  const sigWidth = melodic ? ex.degKey.accCount * 11 : 0;
   // במסך צר חמשה קצרה לצליל/מרווח/אקורד, כדי שהתווים לא יתכווצו
-  const width = ex.degKey ? 300 : ex.keySig || (!isScaleOrMode && container.clientWidth < 560) ? 240 : 520;
+  const width = melodic ? 130 + sigWidth + ex.degs.length * 50 : ex.degKey ? 300 : ex.keySig || (!isScaleOrMode && container.clientWidth < 560) ? 240 : 520;
   svg.setAttribute('viewBox', `0 0 ${width} 110`);
-  const startX = isScaleOrMode ? 85 : ex.degKey ? 200 : (width === 520 ? 260 : 140);
-  const spacing = isScaleOrMode ? 48 : 0;
+  const startX = melodic ? 100 + sigWidth : isScaleOrMode ? 85 : ex.degKey ? 200 : (width === 520 ? 260 : 140);
+  const spacing = melodic ? 50 : isScaleOrMode ? 48 : 0;
 
   for (let i = 0; i < 5; i++) {
     let y = 66 - i * 8;
@@ -69,8 +72,17 @@ function renderStaff(ex) {
       svgContent += T.svg.accidental(shownAcc, accRightX, y, STAFF.space);
     }
 
-    svgContent += T.svg.notehead(noteX, y, STAFF.space);
+    // הכתבה: צליל שגוי באדום
+    svgContent += T.svg.notehead(noteX, y, STAFF.space, melodic && idx === ex.wrongAt ? '#c0392b' : undefined);
   });
+
+  // הכתבה: סימן קטן מתחת לחמשה לכל צליל שעוד לא נכתב
+  if (melodic) {
+    for (let i = ex.notes.length; i < ex.degs.length; i++) {
+      const x = startX + i * spacing;
+      svgContent += `<line x1="${x - 7}" y1="96" x2="${x + 7}" y2="96" class="staff-line" stroke-width="1.5"/>`;
+    }
+  }
 
   svg.innerHTML = svgContent;
 }
@@ -79,7 +91,7 @@ window.addEventListener('resize', () => { if (currentExercise) renderStaff(curre
 
 function updateFirstNoteButtonUI() {
   const btn = document.getElementById('playFirstNoteBtn');
-  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.keySig || currentExercise.prog || currentExercise.task) {
+  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.type === 'melody' || currentExercise.keySig || currentExercise.prog || currentExercise.task) {
     btn.style.display = 'none';
     return;
   }

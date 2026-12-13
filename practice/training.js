@@ -58,7 +58,23 @@ const EAR_LEVELS = [
     { label: 'ספטאקורדים', type: 'septachords', ids: T.CATALOG.septachords.map(x => x.id), inversions: [0, 1, 2, 3], play: 'random' },
     { label: 'מודוסים', type: 'modes', ids: T.CATALOG.modes.map(x => x.id) }
   ]}
-].concat(progressionLevels()).concat(compareLevels());
+].concat(progressionLevels()).concat(compareLevels()).concat(tonalLevels());
+
+// שמיעה בתוך סולם: דרגות והכתבה מלודית לסירוגין, מהקל לקשה. נשמרות בסוף הרשימה כדי שההיסטוריה לא תזוז
+function tonalLevels() {
+  const tone = stage => ({ label: 'דרגות', type: 'degrees', stage });
+  const mel = stage => ({ label: 'הכתבה', type: 'melody', stage });
+  return [
+    { name: 'מנגינה 1', desc: 'דרגות 1, 3 ו-5 במז׳ור', cats: [tone(1)],
+      tip: 'קודם נשמעת קדנצה שקובעת את הסולם, ואחריה צליל אחד. איזו דרגה הוא?' },
+    { name: 'מנגינה 2', desc: 'הכתבה: צעדים במז׳ור', cats: [mel(1), mel(1), tone(1)],
+      tip: 'הצליל הראשון כבר כתוב. בוחרים את השאר לפי הסדר, ובסוף הכול נבדק' },
+    { name: 'מנגינה 3', desc: 'כל הדרגות במז׳ור', cats: [tone(2), tone(2), mel(1)] },
+    { name: 'מנגינה 4', desc: 'הכתבה: קפיצות בתוך המשולש', cats: [mel(2), mel(2), tone(2)] },
+    { name: 'מנגינה 5', desc: 'דרגות במז׳ור ובמינור', cats: [tone(3)] },
+    { name: 'מנגינה 6', desc: 'הכתבה במז׳ור ובמינור', cats: [mel(3), mel(3), tone(3)] }
+  ].map(l => Object.assign(l, { group: 'מנגינה ודרגות', chain: 'tonal' }));
+}
 
 // מהלכים הרמוניים: שלב לכל נושא, לפי סדר הספר של אלדוול ושכטר. כל שלב כולל את כל מה שלפניו.
 // מהשלב של הסובדומיננטה, רבע מהתרגילים הם שאלות "איך זה נגמר?"
@@ -109,6 +125,9 @@ const READ_LEVELS = [
   ]},
   { name: 'רמה 10', desc: 'קדנצות בתווים, בארבעה קולות', cats: [
     { label: 'קדנצות', type: 'cadences' }
+  ]},
+  { name: 'רמה 11', desc: 'סימני מפתח, בשני הכיוונים', cats: [
+    { label: 'סימני מפתח', type: 'keysigs', clef: 'rand' }
   ]}
 ];
 const READ_HISTORY_KEY = 'mt_read_training_history';
@@ -154,7 +173,8 @@ function setAppMode(mode, initial = false) {
   document.getElementById('displayMode').value = isReadMode(mode) ? 'both' : 'audio_only';
   training = null;
   const exType = document.getElementById('exType');
-  if ((!isReadMode(mode) && (exType.value === 'note_id' || exType.value === 'degrees' || exType.value === 'cadences')) || (isReadMode(mode) && exType.value === 'progressions')) {
+  const readOnly = ['note_id', 'keysigs', 'cadences'], earOnly = ['progressions', 'melody'];
+  if ((!isReadMode(mode) && readOnly.includes(exType.value)) || (isReadMode(mode) && earOnly.includes(exType.value))) {
     exType.value = 'intervals';
     onExerciseTypeChange();
   } else if (spellingChanged && exType.value === 'intervals') {
@@ -237,7 +257,7 @@ function currentSkill() {
 function itemDetail() {
   const ex = currentExercise;
   if (!ex) return null;
-  if (ex.task) return { item: ex.itemLabel, chose: null };
+  if (ex.task || ex.type === 'melody') return { item: ex.itemLabel, chose: null };
   if (ex.prog && ex.kind === 'prog') {
     const chord = firstWrong && firstWrong.kind === 'chord';
     return { item: chord ? firstWrong.heard : 'מהלך', chose: chord ? firstWrong.label : null };
@@ -247,19 +267,21 @@ function itemDetail() {
   return { item, chose };
 }
 
-// תרגול יומי: תוכנית מהמיומנויות שהמתרגל בחר (נבנית ב-rewards.js), ורצה כמו אימון עם דוח בסוף
-function startDailyMix(items) {
+// תרגול יומי: תוכנית מהמיומנויות שהמתרגל בחר (נבנית ב-rewards.js), ורצה כמו אימון עם דוח בסוף.
+// review: חזרה על טעויות. כל פריט נושא focus, מה שטעו בו
+const STAGE_SELECTS = { progressions: 'progStageSelect', melody: 'melodyStageSelect', degrees: 'toneStageSelect' };
+function startDailyMix(items, review = false) {
   const invs = { chords: [0, 1, 2], septachords: [0, 1, 2, 3] };
   const plan = items.map(it => ({
     label: it.label, type: it.type, display: it.mode === 'read' ? 'both' : 'audio_only',
-    pool: ['note_id', 'degrees', 'cadences', 'progressions'].includes(it.type) ? [] : (it.mode === 'read' ? BASE_STRUCTURES[it.type] : earStructures(it.type)),
+    pool: !BASE_STRUCTURES[it.type] ? [] : (it.mode === 'read' ? BASE_STRUCTURES[it.type] : earStructures(it.type)),
     inversions: invs[it.type] || [0], play: null,
-    stage: it.type === 'progressions' ? Number(document.getElementById('progStageSelect').value) : null,
-    kind: it.type === 'progressions' ? 'prog' : null
+    stage: STAGE_SELECTS[it.type] ? Number(document.getElementById(STAGE_SELECTS[it.type]).value) : null,
+    kind: it.type === 'progressions' ? 'prog' : null, focus: it.focus || null
   }));
   closeSettings();
   document.getElementById('sharedNote').hidden = true;
-  training = { daily: true, level: null, plan, index: 0, results: [] };
+  training = { daily: true, review, level: null, plan, index: 0, results: [] };
   document.body.classList.add('in-session', 'in-daily');
   document.getElementById('trainingPanel').style.display = 'none';
   document.getElementById('practiceArea').style.display = 'flex';
@@ -365,10 +387,14 @@ function showTrainingReport(partial = false) {
   const weak = byItem.filter(g => g.correct / g.total < 0.7).map(g => g.key);
   const passAt = (!t.daily && levels[t.level].pass) || 85;
   // שלבי ההשוואה: "הבא" הוא השלב הבא בשלבי ההשוואה, ושאר הרמות כמו קודם
-  const hasNext = !t.daily && t.level < levels.length - 1 && !!levels[t.level + 1].pass === !!levels[t.level].pass;
+  const chain = lv => lv.pass ? 'compare' : (lv.chain || 'main');
+  const hasNext = !t.daily && t.level < levels.length - 1 && chain(levels[t.level + 1]) === chain(levels[t.level]);
   let advice;
   if (partial) {
     advice = total ? `ענית על ${total} מתוך ${t.plan.length} תרגילים. ההמלצה לרמה הבאה תופיע בסוף האימון.` : 'עוד לא ענית על אף תרגיל.';
+  } else if (t.review) {
+    const left = window.Rewards ? Rewards.reviewItems().length : 0;
+    advice = left ? `נשארו ${left} דברים לחזור עליהם. מה שנענה נכון שלוש פעמים ברצף יוצא מהרשימה.` : 'מצוין. אין כרגע טעויות לחזור עליהן.';
   } else if (t.daily) {
     const weakCats = byCat.filter(g => g.correct / g.total < 0.75).map(g => g.key);
     advice = weakCats.length ? `כדאי לחזק: ${weakCats.join(', ')}. התרגול של מחר ייתן להן יותר מקום.` : 'מצוין. כל המיומנויות שבחרת עברו טוב.';
@@ -390,7 +416,8 @@ function showTrainingReport(partial = false) {
   const panel = document.getElementById('trainingPanel');
   panel.style.display = 'block';
   updateTopbarProgress();
-  const actions = partial || !t.daily ? null : `<button class="primary" onclick="Rewards.startDaily()">עוד סבב</button>
+  const again = t.review ? (window.Rewards && Rewards.reviewItems().length ? 'Rewards.startReview()' : null) : 'Rewards.startDaily()';
+  const actions = partial || !t.daily ? null : `${again ? `<button class="primary" onclick="${again}">עוד סבב</button>` : ''}
       <button onclick="Rewards.open()">המיומנויות שלי</button>
       <button onclick="setAppMode(appMode)">תרגול חופשי</button>`;
   const actionsHtml = actions || (partial
@@ -399,7 +426,7 @@ function showTrainingReport(partial = false) {
     : `${hasNext && pct >= passAt ? `<button class="primary" onclick="startTraining(${t.level + 1})">לרמה הבאה</button>` : ''}
       <button class="${hasNext && pct >= passAt ? '' : 'primary'}" onclick="startTraining(${t.level})">שוב ברמה הזו</button>
       <button onclick="showLevelPicker()">כל הרמות</button>`);
-  panel.innerHTML = `<h2>${t.daily ? 'תרגול יומי' : (t.read ? 'קריאה, ' : '') + levels[t.level].name}: ${partial ? 'דוח עד כה' : 'סיכום'}</h2>
+  panel.innerHTML = `<h2>${t.review ? 'חזרה על טעויות' : t.daily ? 'תרגול יומי' : (t.read ? 'קריאה, ' : '') + levels[t.level].name}: ${partial ? 'דוח עד כה' : 'סיכום'}</h2>
     ${total ? `<div class="report-score">${pct}%</div>
     <p class="sub">${correct} נכונות מתוך ${total} בניסיון הראשון</p>` : ''}
     <div class="report-section"><p class="report-advice">${advice}</p></div>

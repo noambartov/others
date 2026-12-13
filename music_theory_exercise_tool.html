@@ -118,6 +118,22 @@
             <option value="both">שתיהן</option>
           </select>
         </div>
+        <div class="control-group no-train ear-only-setting" id="toneStageGroup" style="display: none;">
+          <label>דרגות:</label>
+          <select id="toneStageSelect">
+            <option value="1">1, 3, 5 במז׳ור</option>
+            <option value="2" selected>כל הדרגות במז׳ור</option>
+            <option value="3">מז׳ור ומינור</option>
+          </select>
+        </div>
+        <div class="control-group no-train ear-only-setting" id="melodyStageGroup" style="display: none;">
+          <label>מנגינה:</label>
+          <select id="melodyStageSelect">
+            <option value="1" selected>צעדים</option>
+            <option value="2">קפיצות במשולש</option>
+            <option value="3">מז׳ור ומינור</option>
+          </select>
+        </div>
         <div class="control-group no-train ear-only-setting" id="playModeGroup">
           <label>נגינה:</label>
           <select id="playMode">
@@ -158,8 +174,10 @@
   <nav class="ex-types no-train" id="exTypeRow">
     <select id="exType" onchange="onExerciseTypeChange()" style="display: none;">
       <option value="note_id" class="read-only-opt">זיהוי תווים</option>
-      <option value="degrees" class="read-only-opt">דרגות בסולם</option>
+      <option value="degrees">דרגות בסולם</option>
       <option value="cadences" class="read-only-opt">קדנצות</option>
+      <option value="keysigs" class="read-only-opt">סימני מפתח</option>
+      <option value="melody" class="ear-only-opt">הכתבה מלודית</option>
       <option value="intervals" selected>מרווחים</option>
       <option value="chords">אקורדים משולשים</option>
       <option value="septachords">ספטאקורדים</option>
@@ -173,8 +191,10 @@
     <button data-type="septachords" onclick="setExType('septachords')">ספטאקורדים</button>
     <button data-type="scales" onclick="setExType('scales')">סולמות</button>
     <button data-type="modes" onclick="setExType('modes')">מודוסים</button>
-    <button data-type="degrees" class="read-only-opt" onclick="setExType('degrees')">דרגות</button>
+    <button data-type="degrees" onclick="setExType('degrees')">דרגות</button>
     <button data-type="cadences" class="read-only-opt" onclick="setExType('cadences')">קדנצות</button>
+    <button data-type="keysigs" class="read-only-opt" onclick="setExType('keysigs')">סימני מפתח</button>
+    <button data-type="melody" class="ear-only-opt" onclick="setExType('melody')">הכתבה</button>
     <button data-type="progressions" class="ear-only-opt" onclick="setExType('progressions')">מהלכים הרמוניים</button>
   </nav>
 
@@ -246,6 +266,10 @@
       <div class="prog-question" id="progQuestion">איך זה נגמר?</div>
       <div class="options-grid" id="progButtons" dir="ltr"></div>
     </div>
+    <div id="melodyAnswersArea" style="display: none;">
+      <div class="options-grid melody-grid" id="melodyButtons" dir="ltr"></div>
+      <div class="melody-tools"><button type="button" class="hear-choice" onclick="melodyErase()">מחיקה</button></div>
+    </div>
     <div id="noteIdAnswersArea" style="display: none;">
       <div class="acc-selector">
         <button class="acc-btn" id="accFlat" onclick="toggleAccidental('-1')">במול (♭)</button>
@@ -292,6 +316,7 @@
 <script src="practice/cadences.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/training.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/progressions.js?v={{ site.time | date: '%s' }}"></script>
+<script src="practice/tonal.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/hints.js?v={{ site.time | date: '%s' }}"></script>
 <script src="help-panel.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/main.js?v={{ site.time | date: '%s' }}"></script>

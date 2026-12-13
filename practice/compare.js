@@ -148,13 +148,14 @@ function setupTaskUI() {
   container.innerHTML = '';
   // שמות ארוכים (קדנצות): שני כפתורים בשורה בטלפון, כדי שלא ייחתכו
   container.classList.toggle('wide-opts', ex.task === 'cadence');
+  container.classList.toggle('tight-grid', ex.task === 'tone' || ex.task === 'sigcount');
   ex.taskOptions.forEach(opt => {
     const btn = document.createElement('button');
     btn.className = 'opt-btn';
     btn.dataset.value = opt.value;
     btn.textContent = opt.label;
     // ספרות רומיות (vii°) נכתבות משמאל לימין
-    if (ex.task === 'degree') btn.dir = 'ltr';
+    if (ex.task === 'degree' || ex.task === 'sigcount') btn.dir = 'ltr';
     btn.onclick = () => {
       if (exerciseSolved) return;
       clearWrongButtons();
@@ -172,7 +173,15 @@ function setupTaskUI() {
         noteWrong(opt.label, 'task');
         const fb = document.getElementById('feedback');
         fb.className = 'feedback error';
-        fb.textContent = 'נסה שוב. אפשר לשמוע שוב את שניהם';
+        fb.textContent = ex.wrongText || 'נסה שוב. אפשר לשמוע שוב את שניהם';
+        if (ex.hearChoice) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'hear-choice';
+          b.textContent = 'להשוות למה שבחרתי';
+          b.onclick = () => ex.hearChoice(opt.value);
+          fb.append(' ', b);
+        }
       }
     };
     container.appendChild(btn);

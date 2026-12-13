@@ -124,13 +124,15 @@ function onExerciseTypeChange() {
   const intervalFmtGroup = document.getElementById('intervalFormatGroup');
 
   document.querySelectorAll('.prog-setting').forEach(g => { g.style.display = type === 'progressions' ? 'flex' : 'none'; });
+  document.getElementById('toneStageGroup').style.display = type === 'degrees' ? 'flex' : 'none';
+  document.getElementById('melodyStageGroup').style.display = type === 'melody' ? 'flex' : 'none';
   if (type === 'progressions') {
     invGroup.style.display = 'none';
     playGroup.style.display = 'none';
     optGroup.style.display = 'none';
     accGroup.style.display = 'none';
     intervalFmtGroup.style.display = 'none';
-  } else if (type === 'note_id' || type === 'degrees' || type === 'cadences') {
+  } else if (NO_OPTION_TYPES.includes(type)) {
     invGroup.style.display = 'none';
     playGroup.style.display = 'none';
     optGroup.style.display = 'none';
@@ -215,6 +217,9 @@ function selectAllInversions(status) {
   });
 }
 
+// סוגי תרגיל בלי רשימת "מה לתרגל"
+const NO_OPTION_TYPES = ['note_id', 'degrees', 'cadences', 'keysigs', 'melody'];
+
 // שליחת תרגיל לתלמיד: הקישור נושא את המצב, סוג התרגיל וההגדרות, והשאלות עצמן אקראיות אצל התלמיד
 const MODE_LABELS = { read: 'קריאה', ear: 'שמיעה' };
 
@@ -229,6 +234,8 @@ function buildShareParams() {
     if (type === 'intervals' || type === 'chords' || type === 'septachords') params.set('play', document.getElementById('playMode').value);
   }
   if (type === 'note_id') params.set('acc', document.getElementById('accidentalSelect').value);
+  if (type === 'degrees' && !isReadMode()) params.set('tlv', document.getElementById('toneStageSelect').value);
+  if (type === 'melody') params.set('mlv', document.getElementById('melodyStageSelect').value);
   if (type === 'progressions') {
     params.set('stage', document.getElementById('progStageSelect').value);
     params.set('pmode', document.getElementById('progModeSelect').value);
@@ -242,7 +249,7 @@ function buildShareParams() {
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length && on.length < pills.length) params.set('inv', on.map(el => el.dataset.value).join(','));
   }
-  if (type !== 'note_id' && type !== 'degrees' && type !== 'cadences' && !keySigMode()) {
+  if (!NO_OPTION_TYPES.includes(type) && !keySigMode()) {
     const pills = Array.from(document.querySelectorAll('#optionsTags .tag-pill'));
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length && on.length < pills.length) {
@@ -262,7 +269,7 @@ function shareSummary() {
     const sel = document.getElementById('progStageSelect');
     return text + ': עד ' + sel.options[sel.selectedIndex].textContent;
   }
-  if (type !== 'note_id' && type !== 'degrees' && type !== 'cadences') {
+  if (!NO_OPTION_TYPES.includes(type)) {
     const pills = Array.from(document.querySelectorAll('#optionsTags .tag-pill'));
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length < pills.length) text += ': ' + on.map(el => el.textContent).join(', ');
@@ -272,7 +279,7 @@ function shareSummary() {
 
 function shareCurrentExercise() {
   const type = document.getElementById('exType').value;
-  if (type !== 'note_id' && type !== 'degrees' && type !== 'cadences' && type !== 'progressions' && !keySigMode() && !document.querySelector('#optionsTags .tag-pill.active')) {
+  if (!NO_OPTION_TYPES.includes(type) && type !== 'progressions' && !keySigMode() && !document.querySelector('#optionsTags .tag-pill.active')) {
     alert('יש לבחור לפחות אפשרות אחת לתרגול!');
     return;
   }
@@ -315,13 +322,13 @@ function setSettingValue(id, value) {
 function applySharedSettings() {
   const params = new URLSearchParams(location.search);
   const type = params.get('type');
-  if (!type || !(BASE_STRUCTURES[type] || type === 'progressions') || isTrainMode()) return false;
-  if (type === 'progressions' && isReadMode()) return false;
-  if (type === 'note_id' && !isReadMode()) return false;
+  if (!type || !(BASE_STRUCTURES[type] || type === 'progressions' || NO_OPTION_TYPES.includes(type)) || isTrainMode()) return false;
+  if ((type === 'progressions' || type === 'melody') && isReadMode()) return false;
+  if ((type === 'note_id' || type === 'keysigs') && !isReadMode()) return false;
   document.getElementById('exType').value = type;
   if (params.has('fmt')) setSettingValue('intervalFormatSelect', params.get('fmt'));
   onExerciseTypeChange();
-  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect'].forEach(pair => {
+  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect', 'tlv:toneStageSelect', 'mlv:melodyStageSelect'].forEach(pair => {
     const [key, id] = pair.split(':');
     if (params.has(key)) setSettingValue(id, params.get(key));
   });

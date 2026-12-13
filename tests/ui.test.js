@@ -119,9 +119,11 @@ for (const vp of Object.keys(VIEWPORTS)) {
 async function answerCorrectly(page) {
   const ex = await page.evaluate(() => ({
     type: currentExercise.type,
-    name: currentExercise.struct ? currentExercise.struct.name : null,
+    name: currentExercise.keySig ? currentExercise.answers[0].struct.name : currentExercise.struct ? currentExercise.struct.name : null,
     inversion: currentExercise.inversion,
-    root: currentExercise.notes[0] && { nameIndex: currentExercise.notes[0].nameIndex, acc: currentExercise.notes[0].acc },
+    keySig: !!currentExercise.keySig,
+    root: currentExercise.keySig ? { nameIndex: currentExercise.answers[0].nameIndex, acc: currentExercise.answers[0].acc }
+      : currentExercise.notes[0] && { nameIndex: currentExercise.notes[0].nameIndex, acc: currentExercise.notes[0].acc },
     note: currentExercise.correctNote && { nameIndex: currentExercise.correctNote.nameIndex, acc: currentExercise.correctNote.acc },
     task: currentExercise.task || null,
     answer: currentExercise.answer,
@@ -129,7 +131,16 @@ async function answerCorrectly(page) {
   const click = sel => page.locator(sel).click();
   const acc = (prefix, a) => a < 0 ? click(`#${prefix}Flat`) : a > 0 ? click(`#${prefix}Sharp`) : null;
 
-  if (ex.task) {
+  if (ex.type === 'melody') {
+    // מוחקים צלילים שגויים, ואז כותבים את השאר לפי הסדר
+    const rest = await page.evaluate(() => {
+      const e = currentExercise;
+      const ok = e.entered.findIndex((d, i) => d !== e.degs[i]);
+      if (ok >= 0) e.entered = e.entered.slice(0, ok);
+      return e.degs.slice(e.entered.length);
+    });
+    for (const d of rest) await click(`#melodyButtons .opt-btn[data-deg="${d}"]`);
+  } else if (ex.task) {
     await click(`#optionsButtons .opt-btn[data-value="${ex.answer}"]`);
   } else if (ex.type === 'progressions') {
     const q = await page.evaluate(() => ({ kind: currentExercise.kind, tokens: currentExercise.prog.tokens, ending: currentExercise.prog.ending }));
@@ -149,7 +160,7 @@ async function answerCorrectly(page) {
     if (await type.isVisible()) await type.click();
     const inv = page.locator(`#chordInvButtons .opt-btn[data-inv="${ex.inversion}"]`);
     if (await inv.isVisible()) await inv.click();
-  } else if (ex.type === 'scales' || ex.type === 'modes') {
+  } else if (ex.type === 'scales' || ex.type === 'modes' || ex.keySig) {
     if (await page.locator('#modeNoteNameButtons').isVisible()) {
       await acc('modeAcc', ex.root.acc);
       await page.locator('#modeNoteNameButtons .opt-btn').nth(ex.root.nameIndex).click();
@@ -181,8 +192,8 @@ async function audioWorks(page) {
   });
 }
 
-const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences'];
-const EAR_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes', 'progressions'];
+const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs'];
+const EAR_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes', 'progressions', 'degrees', 'melody'];
 
 for (const vp of Object.keys(VIEWPORTS)) {
   describe(`practice (${vp})`, () => {
@@ -193,7 +204,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.strictEqual(await page.evaluate(() => currentExercise.type), type);
         assert.ok(await page.locator('#staffSvg').isVisible(), 'staff is visible');
         assert.ok(await page.locator('#staffSvg *').count() > 5, 'staff has notes drawn');
-        if (type !== 'note_id') {
+        if (type !== 'note_id' && await page.locator('#playAudioBtn').isVisible()) {
           await page.locator('#playAudioBtn').click();
           assert.strictEqual(await audioWorks(page), 'running');
         }
@@ -212,7 +223,8 @@ for (const vp of Object.keys(VIEWPORTS)) {
         await page.locator(`#exTypeRow button[data-type="${type}"]`).click();
         assert.strictEqual(await page.evaluate(() => currentExercise.type), type);
         assert.ok(await page.locator('.big-play').isVisible(), 'big play button visible');
-        assert.ok(!(await page.locator('#staffContainer').isVisible()), 'staff hidden in ear mode');
+        // בהכתבה כותבים על החמשה, ובשאר הסוגים בשמיעה אין חמשה
+        assert.strictEqual(await page.locator('#staffContainer').isVisible(), type === 'melody', 'staff only for dictation');
         await page.locator('.big-play').click();
         assert.strictEqual(await audioWorks(page), 'running');
         await page.locator('#helpBtn').click();
@@ -457,7 +469,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
       const levels = page.locator('#trainingPanel .level-item');
       const n = await levels.count();
-      assert.strictEqual(n, 10);
+      assert.strictEqual(n, 11);
       assert.match(await page.locator('#trainingPanel h2').textContent(), /אימון קריאה/);
       for (let i = 0; i < n; i++) {
         await page.evaluate(lv => startTraining(lv), i);
@@ -475,12 +487,146 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
-      assert.strictEqual(hist.length, 10);
+      assert.strictEqual(hist.length, 11);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem('mt_training_history')), null, 'ear history untouched');
       assert.ok(await page.evaluate(() => Rewards._load().passed.includes('read:0')));
       // לוח השלבים מראה את השיא
       await page.locator('#trainingPanel button', { hasText: 'כל הרמות' }).click();
       assert.match(await levels.first().textContent(), /שיא 100%/);
+      noErrors(errors);
+      await close();
+    });
+
+    test('melodic dictation: first note given, a wrong note is marked and fixed from there, help writes the next note', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' });
+      await page.locator('#exTypeRow button[data-type="melody"]').click();
+      for (const stage of ['1', '2', '3']) {
+        await page.evaluate(v => { setSettingValue('melodyStageSelect', v); goToNextExercise(); }, stage);
+        const ex = await page.evaluate(() => ({ degs: currentExercise.degs, choices: currentExercise.choices, minor: currentExercise.tkey.mode === 'minor' }));
+        assert.ok(ex.degs.length >= 3 && ex.degs.length <= 6, 'length');
+        assert.ok(ex.degs.every(d => ex.choices.includes(d)), 'every note has a button');
+        assert.ok(ex.degs.every((d, i) => !i || Math.abs(d - ex.degs[i - 1]) <= 4 && d !== ex.degs[i - 1]), 'steps and small leaps');
+        if (stage === '1') assert.ok(ex.degs.every((d, i) => !i || Math.abs(d - ex.degs[i - 1]) === 1), 'stage 1: steps only');
+        assert.strictEqual(await page.locator('#staffSvg path').count() >= 2, true, 'clef and the first note are drawn');
+        await answerCorrectly(page);
+        await waitForNextExercise(page);
+      }
+      // טעות בצליל השני: נצבע באדום, ומה שנכתב אחריו מתחיל ממנו
+      const ex = await page.evaluate(() => ({ degs: currentExercise.degs, wrong: currentExercise.choices.find(d => d !== currentExercise.degs[1]) }));
+      await page.locator(`#melodyButtons .opt-btn[data-deg="${ex.wrong}"]`).click();
+      for (let i = 2; i < ex.degs.length; i++) await page.locator(`#melodyButtons .opt-btn[data-deg="${ex.degs[i]}"]`).click();
+      assert.match(await page.locator('#feedback').textContent(), /הצליל ה-2/);
+      assert.ok(await page.locator('#staffSvg path[fill="#c0392b"]').count() === 1, 'wrong note in red');
+      await page.locator(`#melodyButtons .opt-btn[data-deg="${ex.degs[1]}"]`).click();
+      assert.deepStrictEqual(await page.evaluate(() => currentExercise.entered), ex.degs.slice(0, 2));
+      await page.locator('.melody-tools button').click();
+      assert.strictEqual(await page.evaluate(() => currentExercise.entered.length), 1, 'erase');
+      await page.locator('#helpBtn').click();
+      await page.locator('#helpBtn').click();
+      assert.deepStrictEqual(await page.evaluate(() => currentExercise.entered), ex.degs.slice(0, 2), 'help wrote the next note');
+      await answerCorrectly(page);
+      noErrors(errors);
+      await close();
+    });
+
+    test('degrees by ear: cadence then a tone, compare a wrong choice, stages limit the choices', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' });
+      await page.locator('#exTypeRow button[data-type="degrees"]').click();
+      await page.evaluate(() => { setSettingValue('toneStageSelect', '1'); goToNextExercise(); });
+      assert.deepStrictEqual(await page.evaluate(() => currentExercise.taskOptions.map(o => o.value)), ['1', '3', '5']);
+      assert.strictEqual(await page.evaluate(() => currentExercise.cadence.length), 4);
+      const wrong = await page.evaluate(() => currentExercise.taskOptions.find(o => o.value !== currentExercise.answer).value);
+      await page.locator(`#optionsButtons .opt-btn[data-value="${wrong}"]`).click();
+      await page.locator('#feedback .hear-choice').click();
+      await page.locator('#helpBtn').click();
+      assert.match(await page.locator('#helpPopover').textContent(), /טוניקה/);
+      await answerCorrectly(page);
+      await waitForNextExercise(page);
+      // מינור: הצליל המוביל מוגבה
+      for (let i = 0; i < 30; i++) {
+        const t = await page.evaluate(() => { const k = tonalKey(['minor']); return degreeNote(k, 6).midiNum - degreeNote(k, 0).midiNum; });
+        assert.strictEqual(t, 11);
+      }
+      noErrors(errors);
+      await close();
+    });
+
+    test('key signatures: both directions, hints narrow sharps or flats', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      await page.locator('#exTypeRow button[data-type="keysigs"]').click();
+      const seen = new Set();
+      for (let i = 0; i < 30 && seen.size < 2; i++) {
+        seen.add(await page.evaluate(() => currentExercise.task || 'name'));
+        await page.locator('.next-btn').first().click();
+      }
+      assert.deepStrictEqual([...seen].sort(), ['name', 'sigcount']);
+      while (await page.evaluate(() => currentExercise.task !== 'sigcount' || currentExercise.answer === '0')) await page.locator('.next-btn').first().click();
+      await page.locator('#helpBtn').click();
+      if (await page.evaluate(() => currentExercise.hints[0].key === 'rel')) await page.locator('#helpBtn').click();
+      const out = await page.locator('#optionsButtons .opt-btn.hint-out').count();
+      assert.strictEqual(out, 7, 'the other kind and "none" are greyed out');
+      await answerCorrectly(page);
+      noErrors(errors);
+      await close();
+    });
+
+    test('ear training: degree and dictation stages in their own group, and the report', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' });
+      assert.ok(await page.locator('#trainingPanel .level-group', { hasText: 'מנגינה ודרגות' }).count(), 'group listed');
+      const stages = await page.evaluate(() => EAR_LEVELS.map((l, i) => l.chain === 'tonal' ? i : -1).filter(i => i >= 0));
+      assert.strictEqual(stages.length, 6);
+      for (const lv of stages) {
+        await page.evaluate(i => startTraining(i), lv);
+        for (let k = 0; k < 3; k++) {
+          await answerCorrectly(page);
+          await waitForNextExercise(page);
+        }
+        await page.evaluate(() => { training.index = training.plan.length; goToNextExercise(); });
+        assert.ok(await page.locator('.report-score').isVisible(), 'report shown');
+      }
+      // מהשלב האחרון לא מוצע "לרמה הבאה" לקבוצה אחרת
+      assert.strictEqual(await page.locator('#trainingPanel button', { hasText: 'לרמה הבאה' }).count(), 0);
+      noErrors(errors);
+      await close();
+    });
+
+    test('review mistakes: the collection offers what was wrong, the review asks it again, three right answers clear it', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      await page.evaluate(() => {
+        const s = Rewards._load();
+        Rewards.ACHIEVEMENTS.forEach(a => { s.unlocked[a.id] = true; });
+        s.hist = [{ k: 'read:intervals', i: 'טרצה גדולה', ok: false, c: 'טרצה קטנה' }, { k: 'read:intervals', i: 'קווינטה זכה', ok: true },
+          { k: 'ear:degrees', i: 'דרגה 6', ok: false }, { k: 'rhythm:tap', i: 'x', ok: false }];
+        Rewards._save(s);
+      });
+      assert.deepStrictEqual(await page.evaluate(() => Rewards.reviewItems().map(r => r.i)), ['דרגה 6', 'טרצה גדולה']);
+      await page.locator('#rewardChip').click();
+      await page.locator('.rw-review button').click();
+      assert.ok(await page.evaluate(() => training && training.review), 'review session started');
+      assert.strictEqual(await page.evaluate(() => training.plan.length), 6);
+      for (let k = 0; k < 6; k++) {
+        const ex = await page.evaluate(() => ({ type: currentExercise.type, name: currentExercise.struct && currentExercise.struct.name, item: currentExercise.itemLabel }));
+        if (ex.type === 'intervals') assert.strictEqual(ex.name, 'טרצה גדולה');
+        else assert.strictEqual(ex.item, 'דרגה 6');
+        await answerCorrectly(page);
+        if (k < 5) await waitForNextExercise(page);
+      }
+      await page.locator('#trainingPanel h2').waitFor();
+      assert.match(await page.locator('#trainingPanel h2').textContent(), /חזרה על טעויות/);
+      assert.deepStrictEqual(await page.evaluate(() => Rewards.reviewItems()), [], 'three right answers clear the list');
+      noErrors(errors);
+      await close();
+    });
+
+    test('daily plan rounds to exactly 20 with many chosen skills', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      const n = await page.evaluate(() => {
+        const s = Rewards._load();
+        s.chosen = Rewards.SKILLS.filter(sk => sk.mode !== 'rhythm').map(sk => sk.key);
+        Rewards._save(s);
+        return Rewards.dailyPlan(20).length;
+      });
+      assert.strictEqual(n, 20);
       noErrors(errors);
       await close();
     });
