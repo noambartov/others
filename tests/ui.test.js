@@ -631,6 +631,52 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('previous exercise: the arrow shows it with the answer, plays it, and returns to the current one untouched', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      await page.locator('#exTypeRow button[data-type="chords"]').click();
+      const first = await page.evaluate(() => currentExercise);
+      await answerCorrectly(page);
+      await waitForNextExercise(page);
+      // מתחילים לענות על התרגיל הנוכחי, ואז מציצים לקודם
+      const cur = await page.evaluate(() => { const n = currentExercise.optionsPool.find(o => o.name !== currentExercise.struct.name); return { key: exerciseKey(currentExercise), wrong: n && n.name }; });
+      if (cur.wrong) await page.locator(`#chordTypeButtons .opt-btn[data-name="${cur.wrong}"]`).click();
+      await page.locator('#prevBtn').click();
+      assert.ok(await page.locator('#prevDialog').isVisible());
+      assert.ok(await page.locator('#prevStaff path').count() > 1, 'staff of the previous exercise');
+      assert.ok((await page.locator('#prevAnswer').textContent()).includes(first.struct.name), 'answer shown');
+      await page.locator('#prevDialog button.primary').click();
+      assert.strictEqual(await audioWorks(page), 'running');
+      await page.locator('#prevDialog button', { hasText: 'חזרה' }).click();
+      assert.ok(await page.locator('#prevDialog').isHidden());
+      assert.strictEqual(await page.evaluate(() => exerciseKey(currentExercise)), cur.key, 'back to the same exercise');
+      if (cur.wrong) assert.strictEqual(await page.locator('#chordTypeButtons .opt-btn.wrong').count(), 1, 'its answers kept');
+      await answerCorrectly(page);
+      // החלפת מצב מתחילה מחדש
+      await page.evaluate(() => setAppMode('ear'));
+      assert.ok(await page.locator('#prevBtn').isHidden());
+      noErrors(errors);
+      await close();
+    });
+
+    test('training levels filter by category, and the choice is kept', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' });
+      const all = await page.locator('#trainingPanel .level-item').count();
+      await page.locator('.level-filter button[data-type="melody"]').click();
+      const names = await page.locator('#trainingPanel .lv-name').allTextContents();
+      assert.ok(names.length > 0 && names.length < all, 'fewer levels');
+      assert.ok(names.every(n => /מנגינה/.test(n)), 'only dictation stages');
+      await page.evaluate(() => setAppMode('ear'));
+      await page.evaluate(() => setAppMode('train'));
+      assert.match(await page.locator('.level-filter button.active').textContent(), /הכתבה/);
+      await page.locator('.level-filter button[data-type="all"]').click();
+      assert.strictEqual(await page.locator('#trainingPanel .level-item').count(), all);
+      await page.evaluate(() => setAppMode('rtrain'));
+      assert.match(await page.locator('.level-filter button.active').textContent(), /הכל/, 'reading has its own filter');
+      assert.ok(await page.locator('.level-filter button[data-type="keysigs"]').count(), 'reading categories');
+      noErrors(errors);
+      await close();
+    });
+
     test('settings, share link and rewards collection open without errors', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
       await page.locator('#exTypeRow button[data-type="chords"]').click();

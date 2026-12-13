@@ -103,3 +103,54 @@ function updateFirstNoteButtonUI() {
     btn.innerText = 'צליל ראשון (בס)';
   }
 }
+
+// ---------- הצצה לתרגיל הקודם ----------
+// חלון קטן מעל התרגיל הנוכחי: החמשה (אם הייתה), התשובה והשמעה. התרגיל הנוכחי נשאר כמו שהוא מאחור.
+let prevSaved = null;
+
+function updatePrevButton() {
+  const btn = document.getElementById('prevBtn');
+  if (btn) btn.hidden = !previousExercise;
+}
+
+function showPreviousExercise() {
+  if (!previousExercise || prevSaved) return;
+  const prev = previousExercise;
+  const display = document.getElementById('displayMode');
+  prevSaved = { ex: currentExercise, display: display.value };
+  silenceAll(0.1);
+  currentExercise = prev;
+  display.value = prev.display;
+  // בהכתבה מציגים את המנגינה המלאה
+  if (prev.type === 'melody') prev.notes = prev.degs.map(d => degreeNote(prev.tkey, d));
+  const staff = document.getElementById('prevStaff');
+  const hasStaff = prev.grand || prev.type === 'melody' || prev.display !== 'audio_only';
+  staff.hidden = !hasStaff;
+  if (hasStaff) {
+    renderStaff(prev);
+    const main = document.getElementById('staffSvg');
+    staff.setAttribute('viewBox', main.getAttribute('viewBox'));
+    staff.innerHTML = main.innerHTML;
+    staff.style.height = prev.grand ? '190px' : '';
+    // מאחורי החלון נשאר התרגיל הנוכחי
+    display.value = prevSaved.display;
+    if (prevSaved.ex) renderStaff(prevSaved.ex);
+    display.value = prev.display;
+  }
+  const a = answerContent();
+  const box = document.getElementById('prevAnswer');
+  if (a.html) box.innerHTML = a.html; else box.textContent = a.text;
+  document.getElementById('prevDialog').hidden = false;
+}
+
+function closePreviousExercise() {
+  if (!prevSaved) return;
+  silenceAll(0.1);
+  document.getElementById('prevDialog').hidden = true;
+  currentExercise = prevSaved.ex;
+  document.getElementById('displayMode').value = prevSaved.display;
+  prevSaved = null;
+  if (currentExercise) { renderStaff(currentExercise); updateFirstNoteButtonUI(); }
+}
+
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && prevSaved) closePreviousExercise(); });

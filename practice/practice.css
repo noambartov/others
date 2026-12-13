@@ -844,3 +844,12 @@ body.theme-clean .options-grid.melody-grid { --min-btn: 34px; --gap: 4px; }
 #melodyAnswersArea .opt-btn, .tight-grid .opt-btn { padding-inline: 2px; }
 @media (max-width: 600px) { #melodyAnswersArea .opt-btn { font-size: 14px; } }
 .melody-tools { text-align: center; margin-top: 8px; }
+
+/* חץ לתרגיל הקודם: קטן ושקט, בתחילת שורת הפעולות */
+.prev-btn { background: none; border: none; padding: 4px; color: #9a9a9a; cursor: pointer; display: inline-flex; align-items: center; }
+.prev-btn:hover { color: #222222; }
+.prev-btn[hidden] { display: none; }
+.prev-staff { display: block; height: 110px; margin: 8px 0 0; }
+.prev-staff[hidden] { display: none; }
+.prev-answer { text-align: center; font-size: 16px; margin: 10px 0 4px; }
+.level-filter { padding: 0 0 14px !important; }
