@@ -130,7 +130,7 @@ function onExerciseTypeChange() {
     optGroup.style.display = 'none';
     accGroup.style.display = 'none';
     intervalFmtGroup.style.display = 'none';
-  } else if (type === 'note_id' || type === 'degrees') {
+  } else if (type === 'note_id' || type === 'degrees' || type === 'cadences') {
     invGroup.style.display = 'none';
     playGroup.style.display = 'none';
     optGroup.style.display = 'none';
@@ -242,7 +242,7 @@ function buildShareParams() {
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length && on.length < pills.length) params.set('inv', on.map(el => el.dataset.value).join(','));
   }
-  if (type !== 'note_id' && type !== 'degrees' && !keySigMode()) {
+  if (type !== 'note_id' && type !== 'degrees' && type !== 'cadences' && !keySigMode()) {
     const pills = Array.from(document.querySelectorAll('#optionsTags .tag-pill'));
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length && on.length < pills.length) {
@@ -262,7 +262,7 @@ function shareSummary() {
     const sel = document.getElementById('progStageSelect');
     return text + ': עד ' + sel.options[sel.selectedIndex].textContent;
   }
-  if (type !== 'note_id' && type !== 'degrees') {
+  if (type !== 'note_id' && type !== 'degrees' && type !== 'cadences') {
     const pills = Array.from(document.querySelectorAll('#optionsTags .tag-pill'));
     const on = pills.filter(el => el.classList.contains('active'));
     if (on.length < pills.length) text += ': ' + on.map(el => el.textContent).join(', ');
@@ -272,7 +272,7 @@ function shareSummary() {
 
 function shareCurrentExercise() {
   const type = document.getElementById('exType').value;
-  if (type !== 'note_id' && type !== 'degrees' && type !== 'progressions' && !keySigMode() && !document.querySelector('#optionsTags .tag-pill.active')) {
+  if (type !== 'note_id' && type !== 'degrees' && type !== 'cadences' && type !== 'progressions' && !keySigMode() && !document.querySelector('#optionsTags .tag-pill.active')) {
     alert('יש לבחור לפחות אפשרות אחת לתרגול!');
     return;
   }

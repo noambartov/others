@@ -181,7 +181,7 @@ async function audioWorks(page) {
   });
 }
 
-const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees'];
+const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences'];
 const EAR_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes', 'progressions'];
 
 for (const vp of Object.keys(VIEWPORTS)) {
@@ -457,7 +457,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
       const levels = page.locator('#trainingPanel .level-item');
       const n = await levels.count();
-      assert.strictEqual(n, 9);
+      assert.strictEqual(n, 10);
       assert.match(await page.locator('#trainingPanel h2').textContent(), /אימון קריאה/);
       for (let i = 0; i < n; i++) {
         await page.evaluate(lv => startTraining(lv), i);
@@ -475,7 +475,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
-      assert.strictEqual(hist.length, 9);
+      assert.strictEqual(hist.length, 10);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem('mt_training_history')), null, 'ear history untouched');
       assert.ok(await page.evaluate(() => Rewards._load().passed.includes('read:0')));
       // לוח השלבים מראה את השיא
@@ -596,6 +596,22 @@ for (const vp of Object.keys(VIEWPORTS)) {
       const i = await page.evaluate(() => cur.c.correct);
       await page.locator(`#tiles .tile[data-i="${i}"]`).click();
       assert.ok(await page.locator('#tiles .tile.correct').count() === 1, 'marked correct');
+      noErrors(errors);
+      await close();
+    });
+
+    test('meter by ear: no metronome, a wrong pick, then the right one', async () => {
+      const { page, errors, close } = await openPage(vp, 'rhythm_practice.html');
+      await page.locator('#kindRow button[data-kind="meter"]').click();
+      assert.ok(!(await page.locator('#metroSetting').isVisible()), 'metronome setting hidden');
+      await page.locator('#bigPlay').click();
+      const q = await page.evaluate(() => ({ answer: cur.q.answer, options: cur.q.options }));
+      const wrong = q.options.find(m => m !== q.answer);
+      await page.locator(`#tiles .tile[data-m="${wrong}"]`).click();
+      assert.ok(await page.locator('#tiles .tile.wrong').count() === 1, 'marked wrong');
+      await page.locator(`#tiles .tile[data-m="${q.answer}"]`).click();
+      assert.ok(await page.locator('#tiles .tile.correct').count() === 1, 'marked correct');
+      assert.match(await page.locator('#prompt').textContent(), /נכון/);
       noErrors(errors);
       await close();
     });

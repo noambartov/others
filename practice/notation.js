@@ -16,6 +16,13 @@ function renderStaff(ex) {
   container.style.display = 'block';
 
   const svg = document.getElementById('staffSvg');
+  // קדנצות: חמשה כפולה בארבעה קולות
+  if (ex.grand) {
+    const w = container.clientWidth < 560 ? 380 : 520;
+    svg.setAttribute('viewBox', `0 0 ${w} ${GRAND.height}`);
+    svg.innerHTML = renderGrandStaff(ex, w);
+    return;
+  }
   
   let svgContent = '';
 

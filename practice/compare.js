@@ -11,7 +11,7 @@
 //   changed - אקורד, ואז אותו אקורד עם צליל אחד שזז: "איזה צליל זז?"
 //   bass    - אקורד, ואז הבס לבד: "מה בבס? היסוד, הטרצה או הקווינטה"
 
-const TASK_LABELS = { degree: 'איזו דרגה?', id: 'זיהוי', which: 'מה נשמע קודם?', same: 'אותו דבר או שונה?', changed: 'איזה צליל זז?', bass: 'מה בבס?' };
+const TASK_LABELS = { cadence: 'איזו קדנצה?', degree: 'איזו דרגה?', id: 'זיהוי', which: 'מה נשמע קודם?', same: 'אותו דבר או שונה?', changed: 'איזה צליל זז?', bass: 'מה בבס?' };
 const CHORD_TONES = ['היסוד', 'הטרצה', 'הקווינטה', 'הספטימה'];
 const VOICE_NAMES = { 3: ['התחתון', 'האמצעי', 'העליון'], 4: ['התחתון', 'השני מלמטה', 'השלישי מלמטה', 'העליון'] };
 
@@ -111,6 +111,7 @@ let taskTimer = null;
 function playTask() {
   const ex = currentExercise;
   clearTimeout(taskTimer);
+  if (ex.grand) { playVoiceChords(ex.voices); return; }
   if (!ex.second) { playExerciseNotes(ex.notes); return; }
   if (ex.task === 'bass') {
     playNotesAs(ex.notes, 'harmonic');
@@ -145,6 +146,8 @@ function setupTaskUI() {
   q.hidden = false;
   const container = document.getElementById('optionsButtons');
   container.innerHTML = '';
+  // שמות ארוכים (קדנצות): שני כפתורים בשורה בטלפון, כדי שלא ייחתכו
+  container.classList.toggle('wide-opts', ex.task === 'cadence');
   ex.taskOptions.forEach(opt => {
     const btn = document.createElement('button');
     btn.className = 'opt-btn';

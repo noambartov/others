@@ -1036,8 +1036,44 @@
     return `<svg viewBox="${r(x0)} ${r(y0)} ${r(w)} ${r(sp * 6.4)}" xmlns="http://www.w3.org/2000/svg" style="height:${opts.height || 64}px;width:auto;display:block;margin:0 auto">${body}</svg>`;
   }
 
+  // ===== זיהוי משקל בשמיעה =====
+  // מנגנים ארבע תיבות בלי מטרונום ובלי תיבת ספירה, וההדגשה החזקה בתחילת כל תיבה מגלה את המשקל.
+  // כמו באימון ההשוואות: ברמה 1 רק שניים מול שלושה, ומשם מוסיפים אפשרויות
+  function meterOptions(level) {
+    if (level <= 1) return ['2/4', '3/4'];
+    if (level <= 3) return ['2/4', '3/4', '4/4'];
+    return ['2/4', '3/4', '4/4', '6/8'];
+  }
+  function meterQuiz(level, parts, rnd) {
+    rnd = rnd || Math.random;
+    const options = meterOptions(level);
+    const meter = options[Math.floor(rnd() * options.length)];
+    // ברמה הראשונה מספיקים ערכים פשוטים; 6/8 צריך את המרכיבים של משקל מורכב
+    const lv = meter === '6/8' ? Math.max(level, 4) : Math.max(level, 2);
+    for (let tries = 0; tries < 60; tries++) {
+      let bars = [];
+      while (bars.length < 4) bars = bars.concat(generate(lv, 'listen', rnd, meter, parts).bars);
+      const ex = { meter, bars: bars.slice(0, 4) };
+      // בכל תיבה מתחיל צליל בפעמה הראשונה, אחרת אין הדגשה לשמוע
+      const starts = new Set(onsets(ex));
+      const bt = METERS[meter].barTicks;
+      if (ex.bars.every((b, i) => starts.has(i * bt))) return { ex, options, answer: meter };
+    }
+    return null;
+  }
+  // עוצמה וגובה לכל צליל: פעמה ראשונה בתיבה חזקה ונמוכה (כמו בס), שאר הפעמות בינוניות, השאר חלש
+  function meterAccents(ex) {
+    const m = METERS[ex.meter];
+    return flatten(ex).filter(e => !e.rest && !e.tied).map(e => {
+      const pos = e.at % m.barTicks;
+      if (pos === 0) return { at: e.at, vol: 1.5, low: true };
+      if (m.groupStarts.includes(pos)) return { at: e.at, vol: 0.85, low: false };
+      return { at: e.at, vol: 0.6, low: false };
+    });
+  }
+
   const RhythmCore = {
-    TPQ, METERS, LEVELS, STEPS, LIMITS, maxTempo, fastRun, playableTap, trainingPlan, exerciseParts, symbolPart, PARTS, DEFAULT_PARTS, normParts, beatTimes, parseCell, cellsFor, allowedStart, fillSpan, generate, variant, dictation, completion,
+    TPQ, METERS, LEVELS, STEPS, LIMITS, maxTempo, fastRun, playableTap, trainingPlan, exerciseParts, symbolPart, PARTS, DEFAULT_PARTS, normParts, beatTimes, parseCell, cellsFor, allowedStart, fillSpan, generate, variant, dictation, completion, meterOptions, meterQuiz, meterAccents,
     lineCount: (ex, opts, maxWidth) => (svgLines(ex, opts, maxWidth).match(/<svg/g) || []).length,
     flatten, onsets, signature, writtenKey, beamGroups, timeline, barSeconds, scoreTaps, countLabels, render, svgFor, svgLines, naturalWidth, symbolSvg,
     symbolTicks, eventSymbol, GLYPHS, writeCells, writtenExercise, soundTicks, wrongBeats, answerCellAt, allowedStartFor: allowedStart, canTieFrom, canTieTo, cellSvg

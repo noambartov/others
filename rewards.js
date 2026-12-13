@@ -63,6 +63,7 @@
     { key: 'read:scales', mode: 'read', type: 'scales', name: 'סולמות' },
     { key: 'read:modes', mode: 'read', type: 'modes', name: 'מודוסים' },
     { key: 'read:degrees', mode: 'read', type: 'degrees', name: 'דרגות בסולם' },
+    { key: 'read:cadences', mode: 'read', type: 'cadences', name: 'קדנצות בתווים' },
     { key: 'ear:intervals', mode: 'ear', type: 'intervals', name: 'מרווחים' },
     { key: 'ear:chords', mode: 'ear', type: 'chords', name: 'משולשים' },
     { key: 'ear:septachords', mode: 'ear', type: 'septachords', name: 'ספטאקורדים' },
@@ -72,7 +73,8 @@
     // קצב: התרגול עצמו בדף הקצב (rhythm_practice.html), הסוג = state.kind שם
     { key: 'rhythm:dictation', mode: 'rhythm', type: 'dictation', name: 'הכתבה' },
     { key: 'rhythm:tap', mode: 'rhythm', type: 'tap', name: 'קריאה והקשה' },
-    { key: 'rhythm:complete', mode: 'rhythm', type: 'complete', name: 'השלמת תיבה' }
+    { key: 'rhythm:complete', mode: 'rhythm', type: 'complete', name: 'השלמת תיבה' },
+    { key: 'rhythm:meter', mode: 'rhythm', type: 'meter', name: 'זיהוי משקל' }
   ];
   const MODE_NAME = { read: 'קריאה', ear: 'שמיעה', rhythm: 'קצב' };
   const PRACTICE_PAGE = 'music_theory_exercise_tool.html';

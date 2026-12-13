@@ -106,6 +106,9 @@ const READ_LEVELS = [
   ]},
   { name: 'רמה 9', desc: 'דרגות בסולם, מז׳ור ומינור', cats: [
     { label: 'דרגות', type: 'degrees', clef: 'rand' }
+  ]},
+  { name: 'רמה 10', desc: 'קדנצות בתווים, בארבעה קולות', cats: [
+    { label: 'קדנצות', type: 'cadences' }
   ]}
 ];
 const READ_HISTORY_KEY = 'mt_read_training_history';
@@ -151,7 +154,7 @@ function setAppMode(mode, initial = false) {
   document.getElementById('displayMode').value = isReadMode(mode) ? 'both' : 'audio_only';
   training = null;
   const exType = document.getElementById('exType');
-  if ((!isReadMode(mode) && (exType.value === 'note_id' || exType.value === 'degrees')) || (isReadMode(mode) && exType.value === 'progressions')) {
+  if ((!isReadMode(mode) && (exType.value === 'note_id' || exType.value === 'degrees' || exType.value === 'cadences')) || (isReadMode(mode) && exType.value === 'progressions')) {
     exType.value = 'intervals';
     onExerciseTypeChange();
   } else if (spellingChanged && exType.value === 'intervals') {
@@ -249,7 +252,7 @@ function startDailyMix(items) {
   const invs = { chords: [0, 1, 2], septachords: [0, 1, 2, 3] };
   const plan = items.map(it => ({
     label: it.label, type: it.type, display: it.mode === 'read' ? 'both' : 'audio_only',
-    pool: it.type === 'note_id' || it.type === 'degrees' || it.type === 'progressions' ? [] : (it.mode === 'read' ? BASE_STRUCTURES[it.type] : earStructures(it.type)),
+    pool: ['note_id', 'degrees', 'cadences', 'progressions'].includes(it.type) ? [] : (it.mode === 'read' ? BASE_STRUCTURES[it.type] : earStructures(it.type)),
     inversions: invs[it.type] || [0], play: null,
     stage: it.type === 'progressions' ? Number(document.getElementById('progStageSelect').value) : null,
     kind: it.type === 'progressions' ? 'prog' : null
