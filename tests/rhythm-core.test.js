@@ -258,4 +258,24 @@ test('playable limits: tap never has long fast runs, too many notes, or a tempo 
   }
 });
 
+test('meter by ear: options grow by level, four bars, every bar starts with a strong note', () => {
+  const rnd = seeded(7);
+  assert.deepStrictEqual(R.meterOptions(1), ['2/4', '3/4']);
+  assert.deepStrictEqual(R.meterOptions(2), ['2/4', '3/4', '4/4']);
+  assert.ok(R.meterOptions(4).includes('6/8'));
+  for (const level of [1, 2, 3, 4, 5, 6]) {
+    for (let k = 0; k < 60; k++) {
+      const q = R.meterQuiz(level, R.DEFAULT_PARTS, rnd);
+      assert.ok(q.options.includes(q.answer));
+      assert.strictEqual(q.ex.meter, q.answer);
+      assert.strictEqual(q.ex.bars.length, 4);
+      const bt = R.METERS[q.ex.meter].barTicks;
+      const acc = R.meterAccents(q.ex);
+      for (let b = 0; b < 4; b++) assert.ok(acc.some(a => a.at === b * bt && a.low && a.vol > 1), 'strong downbeat in bar ' + (b + 1));
+      // רק הפעמה הראשונה נמוכה וחזקה
+      assert.ok(acc.filter(a => a.low).every(a => a.at % bt === 0));
+    }
+  }
+});
+
 console.log(`rhythm-core: ${passed} tests passed`);

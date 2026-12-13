@@ -77,6 +77,8 @@
     .tile.hint-out { opacity: 0.3; pointer-events: none; }
     .tile.done.playable { cursor: pointer; }
     .tiles.symbols .tile { min-height: 84px; padding: 8px; }
+    .tiles.meters { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); max-width: 420px; width: 100%; margin: 0 auto; }
+    .tiles.meters .tile { min-height: 64px; font-size: 24px; font-family: inherit; color: #222222; }
 
     /* משטח ההקשה */
     .tap-pad {
@@ -253,6 +255,7 @@
     <button data-kind="dictation">הכתבה</button>
     <button data-kind="tap">קריאה והקשה</button>
     <button data-kind="complete">השלמת תיבה</button>
+    <button data-kind="meter">משקל</button>
   </nav>
   <div class="level-line"><button id="levelLine" onclick="openSettings()"></button><button class="train-only train-end" onclick="endTraining()">סיום אימון</button></div>
 
@@ -277,7 +280,7 @@
 <script>
 const R = window.RhythmCore;
 const PLAY_ICON = '<svg viewBox="0 0 24 24" width="36" height="36"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
-const KINDS = ['dictation', 'tap', 'complete'];
+const KINDS = ['dictation', 'tap', 'complete', 'meter'];
 const TEMPOS = [60, 70, 80, 90, 100, 110, 120];
 const SETTINGS_KEY = 'mt_rhythm_settings';
 const ANSWERS = ['write', 'choose']; // הכתבה: כותבים את התווים, או בוחרים 1 מ-4
@@ -342,7 +345,7 @@ function renderSettings() {
   document.getElementById('countInSetting').style.display = state.kind === 'tap' ? '' : 'none';
   seg('tapClickSeg', [['1', 'עם'], ['0', 'בלי']], state.tapClick ? '1' : '0', v => { state.tapClick = v === '1'; changed(false); });
   document.getElementById('tapClickSetting').style.display = state.kind === 'tap' ? '' : 'none';
-  document.getElementById('metroSetting').style.display = state.kind === 'tap' ? 'none' : '';
+  document.getElementById('metroSetting').style.display = state.kind === 'tap' || state.kind === 'meter' ? 'none' : '';
   document.querySelectorAll('#kindRow button').forEach(b => b.classList.toggle('active', b.dataset.kind === state.kind));
   const L = R.LEVELS[state.level - 1];
   const names = R.PARTS.filter(p => state.parts.includes(p.id)).map(p => p.name).join(', ');
@@ -486,7 +489,7 @@ function click(t, kind, vol = 1) {
 }
 
 // צליל הקצב: מוחזק לאורך כל המשך, כדי שישמעו את ההבדל בין חצי לרבע והפסקה
-function tone(t, dur, vol = 1) {
+function tone(t, dur, vol = 1, pitch = 1) {
   // צליל רך: סינוס על סול 4 עם שלוש הרמוניות חלשות, מוחזק לאורך המשך (נבחר מהדוגמאות, 12)
   const ctx = audioCtx;
   const len = Math.max(0.06, dur * 0.88 - 0.02);
@@ -499,7 +502,7 @@ function tone(t, dur, vol = 1) {
   g.connect(master);
   [[392, 1], [784, 0.18], [1176, 0.07], [1568, 0.03]].forEach(([f, a]) => {
     const o = ctx.createOscillator();
-    o.type = 'sine'; o.frequency.value = f;
+    o.type = 'sine'; o.frequency.value = f * pitch;
     const og = ctx.createGain(); og.gain.value = a;
     o.connect(og); og.connect(g);
     o.start(t); o.stop(t + len + 0.08);
@@ -583,6 +586,7 @@ function newExercise(autoplay) {
   stopAll();
   if (state.kind === 'dictation') newDictation(autoplay);
   else if (state.kind === 'tap') newTap();
+  else if (state.kind === 'meter') newMeter();
   else newComplete();
   updateLevelLine();
 }
@@ -616,6 +620,7 @@ function helpAction(steps) {
 function applyHint() {
   if (cur.kind === 'dictation') cur.mode === 'write' ? writeHint() : dictationHint();
   else if (cur.kind === 'tap') tapHint();
+  else if (cur.kind === 'meter') meterHint();
   else completeHint();
 }
 
@@ -957,6 +962,75 @@ function symbolName(sym) {
   return (rest ? 'הפסקת ' + base : base) + (dotted ? (rest || fem ? ' מנוקדת' : ' מנוקד') : '');
 }
 
+// --- זיהוי משקל ---
+// ארבע תיבות בלי מטרונום ובלי ספירה. הפעמה הראשונה בכל תיבה חזקה ונמוכה, וממנה שומעים את המשקל
+function newMeter() {
+  const q = R.meterQuiz(state.level, state.parts);
+  cur = { kind: 'meter', q, maxTempo: R.maxTempo(q.ex, 'listen'), answered: false, counted: false, hint: 0, helped: false };
+  const stage = document.getElementById('stage');
+  stage.innerHTML = `
+    <div class="big-play-wrap"><button class="big-play" id="bigPlay" aria-label="השמע">${PLAY_ICON}</button><div class="count muted" id="count"></div></div>
+    <div class="prompt" id="prompt">באיזה משקל? הקשיבו איפה חוזרת ההדגשה החזקה</div>
+    <div class="tiles meters" id="tiles">${q.options.map(m => `<button class="tile meter-tile" data-m="${m}" dir="ltr">${m}</button>`).join('')}</div>`;
+  document.getElementById('bigPlay').onclick = () => playMeter();
+  stage.querySelectorAll('.tile').forEach(t => t.onclick = () => pickMeter(t.dataset.m, t));
+  meterActions();
+}
+
+function playMeter(withBeats = false) {
+  const ex = cur.q.ex;
+  stopAll();
+  const ctx = getAudioContext();
+  const tempo = curTempo();
+  const start = ctx.currentTime + 0.12;
+  const sec = 60 / tempo / R.METERS[ex.meter].beatTicks;
+  const acc = new Map(R.meterAccents(ex).map(a => [a.at, a]));
+  R.timeline(ex, tempo).forEach(n => {
+    if (n.rest) return;
+    const a = acc.get(Math.round(n.start / sec)) || { vol: 0.6, low: false };
+    tone(start + n.start, n.dur, a.vol, a.low ? 0.5 : 1);
+  });
+  // רמז: מטרונום חלש עם הפעמה הראשונה מודגשת
+  if (withBeats) metronome(ex, start, ex.bars.length, 0.5, tempo);
+  if (withBeats) countDisplay(ex, start, tempo, ex.bars.length);
+}
+
+function meterActions() {
+  actions([cur.answered ? ['השמע עם פעמות', () => playMeter(true)] : [null], helpAction(3), ['לתרגיל הבא', goNext, 'primary']]);
+}
+
+function meterHint() {
+  if (cur.hint === 1) setPrompt('ספרו את הפעמות מהדגשה חזקה אחת עד הבאה: 2, 3 או 4?');
+  else if (cur.hint === 2) { setPrompt('עכשיו עם מטרונום וספירה על המסך'); playMeter(true); }
+  else { count(false); showMeterAnswer(false); return; }
+  meterActions();
+}
+
+function showMeterAnswer(right) {
+  cur.answered = true;
+  document.querySelectorAll('#tiles .tile').forEach(t => {
+    t.classList.add('done');
+    if (t.dataset.m === cur.q.answer) t.classList.add('correct');
+  });
+  setPrompt(`${right ? 'נכון: ' : 'התשובה: '}${cur.q.answer}. שומעים שוב, עם הפעמות`);
+  meterActions();
+  if (right) cur.nextOnResume = goNext;
+  playMeter(true);
+  if (right) timers.push(setTimeout(() => scheduleNext(600), R.barSeconds(cur.q.ex, curTempo()) * cur.q.ex.bars.length * 1000 + 300));
+}
+
+function pickMeter(m, el) {
+  if (cur.answered || el.classList.contains('wrong')) return;
+  if (m === cur.q.answer) {
+    count(!cur.helped);
+    showMeterAnswer(true);
+  } else {
+    count(false);
+    el.classList.add('wrong');
+    setPrompt(m === '2/4' || m === '4/4' ? 'לא זה. ספרו שוב בין שתי הדגשות חזקות' : 'לא זה. האם ההדגשה חוזרת כל שתיים, שלוש או ארבע פעמות?');
+  }
+}
+
 // --- קריאה והקשה ---
 let tapRun = null;
 
@@ -1149,7 +1223,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ===== אימון לפי שלבים =====
-const KIND_NAMES = { dictation: 'הכתבה', tap: 'קריאה והקשה', complete: 'השלמת תיבה' };
+const KIND_NAMES = { dictation: 'הכתבה', tap: 'קריאה והקשה', complete: 'השלמת תיבה', meter: 'זיהוי משקל' };
 const TRAIN_HISTORY_KEY = 'mt_rhythm_training_history';
 const PASS_PCT = 80;
 let appMode = 'free';

@@ -24,6 +24,7 @@ function generateExercise(cfg = null) {
   const audioScale = document.getElementById('displayMode').value === 'audio_only' && (type === 'scales' || type === 'modes');
   if (audioScale) clef = 'sol';
   if (type === 'degrees') return degreeExercise(clef === 'alto' ? 'sol' : clef);
+  if (type === 'cadences') return cadenceReadExercise();
 
   if (type === 'note_id') {
     const accOption = cfg && cfg.acc ? cfg.acc : document.getElementById('accidentalSelect').value;
@@ -232,6 +233,7 @@ function setupAnswerUI() {
 function setupStandardUI() {
   const container = document.getElementById('optionsButtons');
   container.innerHTML = '';
+  container.classList.remove('wide-opts');
   currentExercise.optionsPool.forEach(opt => {
     const btn = document.createElement('button');
     btn.className = 'opt-btn';

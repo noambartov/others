@@ -759,6 +759,7 @@ body.theme-clean .level-item:hover { background: #f5f5f5; border-color: #9ca3af;
   border: 1px solid #d1d5db; border-radius: 999px; cursor: pointer;
 }
 .level-intro .hear-choice:hover { background: #f5f5f5; }
+.options-grid.wide-opts, body.theme-clean .options-grid.wide-opts { --min-btn: 140px; }
 .task-question { text-align: center; font-size: 15px; color: #333333; margin-bottom: 8px; }
 
 /* טלפון: הדף בגובה מסך אחד. החמשה (או כפתור ההשמעה) מתכווצת לפי המקום,

@@ -159,6 +159,7 @@
     <select id="exType" onchange="onExerciseTypeChange()" style="display: none;">
       <option value="note_id" class="read-only-opt">זיהוי תווים</option>
       <option value="degrees" class="read-only-opt">דרגות בסולם</option>
+      <option value="cadences" class="read-only-opt">קדנצות</option>
       <option value="intervals" selected>מרווחים</option>
       <option value="chords">אקורדים משולשים</option>
       <option value="septachords">ספטאקורדים</option>
@@ -173,6 +174,7 @@
     <button data-type="scales" onclick="setExType('scales')">סולמות</button>
     <button data-type="modes" onclick="setExType('modes')">מודוסים</button>
     <button data-type="degrees" class="read-only-opt" onclick="setExType('degrees')">דרגות</button>
+    <button data-type="cadences" class="read-only-opt" onclick="setExType('cadences')">קדנצות</button>
     <button data-type="progressions" class="ear-only-opt" onclick="setExType('progressions')">מהלכים הרמוניים</button>
   </nav>
 
@@ -287,6 +289,7 @@
 <script src="practice/exercise.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/compare.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/degrees.js?v={{ site.time | date: '%s' }}"></script>
+<script src="practice/cadences.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/training.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/progressions.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/hints.js?v={{ site.time | date: '%s' }}"></script>
