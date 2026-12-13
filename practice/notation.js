@@ -18,6 +18,11 @@ function renderStaff(ex) {
   container.style.display = 'block';
 
   const svg = document.getElementById('staffSvg');
+  // כתיבה: החמשה היא גם מקום הכתיבה
+  if (ex.write) {
+    renderWriteStaff(ex, container, svg);
+    return;
+  }
   // קדנצות: חמשה כפולה בארבעה קולות
   if (ex.grand) {
     const w = container.clientWidth < 560 ? 380 : 520;
@@ -91,7 +96,7 @@ window.addEventListener('resize', () => { if (currentExercise) renderStaff(curre
 
 function updateFirstNoteButtonUI() {
   const btn = document.getElementById('playFirstNoteBtn');
-  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.type === 'melody' || currentExercise.keySig || currentExercise.prog || currentExercise.task) {
+  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.type === 'melody' || currentExercise.keySig || currentExercise.prog || currentExercise.task || currentExercise.write) {
     btn.style.display = 'none';
     return;
   }

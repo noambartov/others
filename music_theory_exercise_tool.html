@@ -134,6 +134,15 @@
             <option value="3">מז׳ור ומינור</option>
           </select>
         </div>
+        <div class="control-group no-train read-only-setting" id="writeWhatGroup" style="display: none;">
+          <label>מה כותבים:</label>
+          <select id="writeWhatSelect">
+            <option value="intervals" selected>מרווחים</option>
+            <option value="chords">משולשים</option>
+            <option value="septachords">ספטאקורדים</option>
+            <option value="scales">סולמות</option>
+          </select>
+        </div>
         <div class="control-group no-train ear-only-setting" id="playModeGroup">
           <label>נגינה:</label>
           <select id="playMode">
@@ -177,6 +186,7 @@
       <option value="degrees">דרגות בסולם</option>
       <option value="cadences" class="read-only-opt">קדנצות</option>
       <option value="keysigs" class="read-only-opt">סימני מפתח</option>
+      <option value="write" class="read-only-opt">כתיבה</option>
       <option value="melody" class="ear-only-opt">הכתבה מלודית</option>
       <option value="intervals" selected>מרווחים</option>
       <option value="chords">אקורדים משולשים</option>
@@ -194,6 +204,7 @@
     <button data-type="degrees" onclick="setExType('degrees')">דרגות</button>
     <button data-type="cadences" class="read-only-opt" onclick="setExType('cadences')">קדנצות</button>
     <button data-type="keysigs" class="read-only-opt" onclick="setExType('keysigs')">סימני מפתח</button>
+    <button data-type="write" class="read-only-opt" onclick="setExType('write')">כתיבה</button>
     <button data-type="melody" class="ear-only-opt" onclick="setExType('melody')">הכתבה</button>
     <button data-type="progressions" class="ear-only-opt" onclick="setExType('progressions')">מהלכים הרמוניים</button>
   </nav>
@@ -269,6 +280,22 @@
       <div class="prog-question" id="progQuestion">איך זה נגמר?</div>
       <div class="options-grid" id="progButtons" dir="ltr"></div>
     </div>
+    <div id="writeAnswersArea" class="write-answers" style="display: none;">
+      <div class="task-question" id="writeQuestion"></div>
+      <div class="write-tools" dir="ltr">
+        <span class="acc-selector" id="writeAccBtns">
+          <button class="acc-btn" data-acc="-1" onclick="setWriteAcc(-1)" aria-label="במול">♭</button>
+          <button class="acc-btn" data-acc="0" onclick="setWriteAcc(0)" aria-label="בקר">♮</button>
+          <button class="acc-btn" data-acc="1" onclick="setWriteAcc(1)" aria-label="דיאז">♯</button>
+        </span>
+        <span class="acc-selector" id="writeMoveBtns">
+          <button class="acc-btn" onclick="moveWriteNote(-1)" aria-label="למטה">▼</button>
+          <button class="acc-btn" onclick="moveWriteNote(1)" aria-label="למעלה">▲</button>
+          <button class="acc-btn" onclick="deleteWriteNote()">מחיקה</button>
+        </span>
+      </div>
+      <div class="prog-sub" id="writeSub"></div>
+    </div>
     <div id="melodyAnswersArea" style="display: none;">
       <div class="options-grid melody-grid" id="melodyButtons" dir="ltr"></div>
       <div class="melody-tools"><button type="button" class="hear-choice" onclick="melodyErase()">מחיקה</button></div>
@@ -332,6 +359,7 @@
 <script src="practice/training.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/progressions.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/tonal.js?v={{ site.time | date: '%s' }}"></script>
+<script src="practice/write.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/hints.js?v={{ site.time | date: '%s' }}"></script>
 <script src="help-panel.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/main.js?v={{ site.time | date: '%s' }}"></script>

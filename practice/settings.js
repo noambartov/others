@@ -126,6 +126,7 @@ function onExerciseTypeChange() {
   document.querySelectorAll('.prog-setting').forEach(g => { g.style.display = type === 'progressions' ? 'flex' : 'none'; });
   document.getElementById('toneStageGroup').style.display = type === 'degrees' ? 'flex' : 'none';
   document.getElementById('melodyStageGroup').style.display = type === 'melody' ? 'flex' : 'none';
+  document.getElementById('writeWhatGroup').style.display = type === 'write' ? 'flex' : 'none';
   if (type === 'progressions') {
     invGroup.style.display = 'none';
     playGroup.style.display = 'none';
@@ -218,7 +219,7 @@ function selectAllInversions(status) {
 }
 
 // סוגי תרגיל בלי רשימת "מה לתרגל"
-const NO_OPTION_TYPES = ['note_id', 'degrees', 'cadences', 'keysigs', 'melody'];
+const NO_OPTION_TYPES = ['note_id', 'degrees', 'cadences', 'keysigs', 'melody', 'write'];
 
 // שליחת תרגיל לתלמיד: הקישור נושא את המצב, סוג התרגיל וההגדרות, והשאלות עצמן אקראיות אצל התלמיד
 const MODE_LABELS = { read: 'קריאה', ear: 'שמיעה' };
@@ -236,6 +237,7 @@ function buildShareParams() {
   if (type === 'note_id') params.set('acc', document.getElementById('accidentalSelect').value);
   if (type === 'degrees' && !isReadMode()) params.set('tlv', document.getElementById('toneStageSelect').value);
   if (type === 'melody') params.set('mlv', document.getElementById('melodyStageSelect').value);
+  if (type === 'write') params.set('what', document.getElementById('writeWhatSelect').value);
   if (type === 'progressions') {
     params.set('stage', document.getElementById('progStageSelect').value);
     params.set('pmode', document.getElementById('progModeSelect').value);
@@ -324,11 +326,11 @@ function applySharedSettings() {
   const type = params.get('type');
   if (!type || !(BASE_STRUCTURES[type] || type === 'progressions' || NO_OPTION_TYPES.includes(type)) || isTrainMode()) return false;
   if ((type === 'progressions' || type === 'melody') && isReadMode()) return false;
-  if ((type === 'note_id' || type === 'keysigs') && !isReadMode()) return false;
+  if ((type === 'note_id' || type === 'keysigs' || type === 'write') && !isReadMode()) return false;
   document.getElementById('exType').value = type;
   if (params.has('fmt')) setSettingValue('intervalFormatSelect', params.get('fmt'));
   onExerciseTypeChange();
-  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect', 'tlv:toneStageSelect', 'mlv:melodyStageSelect'].forEach(pair => {
+  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect', 'tlv:toneStageSelect', 'mlv:melodyStageSelect', 'what:writeWhatSelect'].forEach(pair => {
     const [key, id] = pair.split(':');
     if (params.has(key)) setSettingValue(id, params.get(key));
   });

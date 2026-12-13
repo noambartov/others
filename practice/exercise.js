@@ -28,6 +28,7 @@ function generateExercise(cfg = null) {
   if (type === 'degrees') return degreeExercise(clef === 'alto' ? 'sol' : clef);
   if (type === 'cadences') return cadenceReadExercise();
   if (type === 'keysigs') return keySigTypeExercise(clef);
+  if (type === 'write') return writeExercise(cfg);
 
   if (type === 'note_id') {
     const accOption = cfg && cfg.acc ? cfg.acc : document.getElementById('accidentalSelect').value;
@@ -214,6 +215,9 @@ function setupAnswerUI() {
   const progArea = document.getElementById('progAnswersArea');
   const melArea = document.getElementById('melodyAnswersArea');
   melArea.style.display = 'none';
+  const writeArea = document.getElementById('writeAnswersArea');
+  writeArea.style.display = 'none';
+  document.body.classList.toggle('ex-write', !!currentExercise.write);
 
   progArea.style.display = 'none';
   document.body.classList.toggle('ex-prog', currentExercise.type === 'progressions');
@@ -226,6 +230,9 @@ function setupAnswerUI() {
   if (currentExercise.type === 'melody') {
     melArea.style.display = 'block';
     setupMelodyUI();
+  } else if (currentExercise.write) {
+    writeArea.style.display = 'flex';
+    setupWriteUI();
   } else if (currentExercise.task) {
     stdArea.style.display = 'block';
     setupTaskUI();
