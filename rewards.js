@@ -64,11 +64,14 @@
     { key: 'read:modes', mode: 'read', type: 'modes', name: 'מודוסים' },
     { key: 'read:degrees', mode: 'read', type: 'degrees', name: 'דרגות בסולם' },
     { key: 'read:cadences', mode: 'read', type: 'cadences', name: 'קדנצות בתווים' },
+    { key: 'read:keysigs', mode: 'read', type: 'keysigs', name: 'סימני מפתח' },
     { key: 'ear:intervals', mode: 'ear', type: 'intervals', name: 'מרווחים' },
     { key: 'ear:chords', mode: 'ear', type: 'chords', name: 'משולשים' },
     { key: 'ear:septachords', mode: 'ear', type: 'septachords', name: 'ספטאקורדים' },
     { key: 'ear:scales', mode: 'ear', type: 'scales', name: 'סולמות' },
     { key: 'ear:modes', mode: 'ear', type: 'modes', name: 'מודוסים' },
+    { key: 'ear:degrees', mode: 'ear', type: 'degrees', name: 'דרגות בסולם' },
+    { key: 'ear:melody', mode: 'ear', type: 'melody', name: 'הכתבה מלודית' },
     { key: 'ear:progressions', mode: 'ear', type: 'progressions', name: 'מהלכים הרמוניים' },
     // קצב: התרגול עצמו בדף הקצב (rhythm_practice.html), הסוג = state.kind שם
     { key: 'rhythm:dictation', mode: 'rhythm', type: 'dictation', name: 'הכתבה' },
@@ -614,7 +617,7 @@
     let per = weights.map(w => Math.max(1, Math.round(length * w / total)));
     // תיקון עיגול כדי שיצאו בדיוק length תרגילים
     while (per.reduce((a, b) => a + b, 0) > length) {
-      const i = per.indexOf(Math.max(...counts));
+      const i = per.indexOf(Math.max(...per));
       per[i]--;
     }
     while (per.reduce((a, b) => a + b, 0) < length) {
@@ -636,6 +639,45 @@
     if (!plan) return;
     close();
     window.startDailyMix(plan);
+  }
+
+  // חזרה על טעויות: פריטים שאחת משלוש התשובות האחרונות עליהם הייתה שגויה (ניסיון ראשון), מהטעות האחרונה אחורה.
+  // שלוש תשובות נכונות ברצף מוציאות פריט מהרשימה. הקצב בדף משלו, ולכן לא כאן
+  function reviewItems(s = load()) {
+    const groups = {};
+    (s.hist || []).forEach((e, idx) => {
+      if (!SKILLS.some(sk => sk.key === e.k && sk.mode !== 'rhythm')) return;
+      const g = groups[e.k + '|' + e.i] = groups[e.k + '|' + e.i] || { k: e.k, i: e.i, r: [] };
+      g.r.push({ ok: e.ok, idx });
+    });
+    return Object.values(groups).filter(g => g.r.slice(-3).some(x => !x.ok))
+      .map(g => ({ k: g.k, i: g.i, at: Math.max(...g.r.filter(x => !x.ok).map(x => x.idx)) }))
+      .sort((a, b) => b.at - a.at).slice(0, 8);
+  }
+
+  // כל פריט שלוש פעמים (עד 12 תרגילים), מעורבב
+  function reviewPlan() {
+    const items = reviewItems();
+    if (!items.length) return null;
+    const plan = [];
+    for (let i = 0; i < Math.min(12, items.length * 3); i++) {
+      const it = items[i % items.length];
+      const sk = SKILLS.find(x => x.key === it.k);
+      plan.push({ mode: sk.mode, type: sk.type, label: skillLabel(sk), skill: sk.key, focus: it.i });
+    }
+    for (let i = plan.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [plan[i], plan[j]] = [plan[j], plan[i]];
+    }
+    return plan;
+  }
+
+  function startReview() {
+    if (onRhythmPage()) { location.href = PRACTICE_PAGE + '?mode=ear&review=1'; return; }
+    const plan = reviewPlan();
+    if (!plan) return;
+    close();
+    window.startDailyMix(plan, true);
   }
 
   // תרגול קצב: פותח את דף הקצב על מיומנות הקצב החלשה מבין אלה שנבחרו
@@ -688,6 +730,9 @@
   // דף התרגול שנפתח מדף הקצב עם ?daily=1 מתחיל מיד תרגול יומי
   if (/[?&]daily=1/.test(location.search) && window.startDailyMix) {
     setTimeout(() => { if (dailyPlan(20)) startDaily(); }, 300);
+  }
+  if (/[?&]review=1/.test(location.search) && window.startDailyMix) {
+    setTimeout(() => { if (reviewPlan()) startReview(); }, 300);
   }
 
   function trainingDone(level, pct) {
@@ -844,6 +889,9 @@
   }
   function hardSection(s) {
     const { confused, weak, total } = hardSpots(s);
+    const toReview = reviewItems(s).length;
+    const review = toReview ? `<div class="rw-review"><button class="secondary" onclick="Rewards.startReview()">חזרה על טעויות</button>
+      <span class="rw-hint">${toReview === 1 ? 'דבר אחד' : toReview + ' דברים'} שטעית בהם לאחרונה. שלוש תשובות נכונות ברצף מוציאות מהרשימה.</span></div>` : '';
     const rows = list => list.map(r => `<div class="hard-row"><span class="hard-name">${r.text}</span><span class="hard-meta">${r.meta}</span></div>`).join('');
     let body;
     if (!confused.length && !weak.length) {
@@ -853,9 +901,9 @@
         + (confused.length ? `<div class="hard-sub">מתבלבלים ביניהם</div>${rows(confused)}` : '')
         + (weak.length ? `<div class="hard-sub">הכי מעט תשובות נכונות</div>${rows(weak)}` : '');
     }
-    return `<div class="report-section"><h3>איפה קשה לי</h3>${body}</div>`;
+    return `<div class="report-section"><h3>איפה קשה לי</h3>${body}${review}</div>`;
   }
 
-  window.Rewards = { hardSpots, solved, broke, toggleSkill, startDaily, startRhythm, askReset, reset, dailyPlan, SKILLS, trainingDone, renderChip, open, close, setGoal, play: playSong, closeUnlock, showUnlock, _celebrate: celebrate, SONGS, ACHIEVEMENTS, _load: load, _save: save, _svg: melodySvg };
+  window.Rewards = { reviewItems, startReview, hardSpots, solved, broke, toggleSkill, startDaily, startRhythm, askReset, reset, dailyPlan, SKILLS, trainingDone, renderChip, open, close, setGoal, play: playSong, closeUnlock, showUnlock, _celebrate: celebrate, SONGS, ACHIEVEMENTS, _load: load, _save: save, _svg: melodySvg };
   renderChip();
 })();

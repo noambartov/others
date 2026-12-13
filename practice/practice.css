@@ -754,11 +754,11 @@ body.theme-clean .level-item:hover { background: #f5f5f5; border-color: #9ca3af;
 /* השוואות: שורת הכוונה אחת בפתיחת שלב, ושאלת ההשוואה מעל הכפתורים. בלי מסגרות, כדי שהדף יישאר נקי */
 .level-intro { font-size: 14px; color: #555555; text-align: center; line-height: 1.9; }
 .level-intro .hear-choice, .feedback .hear-choice + .hear-choice { margin-inline-start: 6px; }
-.level-intro .hear-choice {
+.level-intro .hear-choice, .melody-tools .hear-choice {
   padding: 3px 12px; font: inherit; font-size: 13px; color: #333333; background: #ffffff;
   border: 1px solid #d1d5db; border-radius: 999px; cursor: pointer;
 }
-.level-intro .hear-choice:hover { background: #f5f5f5; }
+.level-intro .hear-choice:hover, .melody-tools .hear-choice:hover { background: #f5f5f5; }
 .options-grid.wide-opts, body.theme-clean .options-grid.wide-opts { --min-btn: 140px; }
 .task-question { text-align: center; font-size: 15px; color: #333333; margin-bottom: 8px; }
 
@@ -837,3 +837,10 @@ body.theme-clean .level-item:hover { background: #f5f5f5; border-color: #9ca3af;
 }
 .prog-check:hover { background: #222222; }
 .prog-sub { min-height: 30px; display: flex; align-items: center; justify-content: center; }
+
+/* הכתבה מלודית, דרגות בשמיעה וסימני מפתח: כפתורים קצרים בשורה אחת */
+body.theme-clean .options-grid.tight-grid { --min-btn: 44px; }
+body.theme-clean .options-grid.melody-grid { --min-btn: 34px; --gap: 4px; }
+#melodyAnswersArea .opt-btn, .tight-grid .opt-btn { padding-inline: 2px; }
+@media (max-width: 600px) { #melodyAnswersArea .opt-btn { font-size: 14px; } }
+.melody-tools { text-align: center; margin-top: 8px; }

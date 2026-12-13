@@ -105,6 +105,7 @@ const CLEF_HINTS = {
 
 function buildHintSteps() {
   const ex = currentExercise;
+  if (ex.hints) return ex.hints;
   if (ex.task) return [];
   if (ex.keySig) return keySigHintSteps(ex.keySig);
   if (ex.prog) return progressionHintSteps();
@@ -128,6 +129,12 @@ function buildHintSteps() {
 
 function applyHint(step) {
   applyProgressionHint(step);
+  if (step.apply) step.apply();
+  if (step.keepValue) {
+    document.querySelectorAll('#optionsButtons .opt-btn').forEach(btn => {
+      if (!step.keepValue(btn.dataset.value)) btn.classList.add('hint-out');
+    });
+  }
   if (step.play) {
     currentExercise.hintPlay = step.play;
     step.play();
@@ -177,7 +184,7 @@ function revealAnswer() {
     popover.classList.add('visible');
     return;
   }
-  if (currentExercise.task) {
+  if (currentExercise.task || currentExercise.answerText) {
     text = currentExercise.answerText;
   } else if (currentExercise.type === 'note_id') {
     const n = currentExercise.correctNote;

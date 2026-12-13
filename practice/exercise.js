@@ -17,6 +17,8 @@ const AUDIO_RANGE_TYPES = ['intervals', 'chords', 'septachords'];
 function generateExercise(cfg = null) {
   const type = cfg ? cfg.type : document.getElementById('exType').value;
   if (type === 'progressions') return progressionExercise(cfg);
+  if (type === 'melody') return melodyExercise(cfg);
+  if (type === 'degrees' && isEarMode()) return toneExercise(cfg);
   if (cfg && cfg.task && cfg.task !== 'id') return compareExercise(cfg);
   let clefSelectVal = cfg && cfg.clef ? cfg.clef : document.getElementById('clefSelect').value;
   let clef = clefSelectVal === 'rand' ? (Math.random() < 0.5 ? 'sol' : 'fa') : clefSelectVal;
@@ -25,6 +27,7 @@ function generateExercise(cfg = null) {
   if (audioScale) clef = 'sol';
   if (type === 'degrees') return degreeExercise(clef === 'alto' ? 'sol' : clef);
   if (type === 'cadences') return cadenceReadExercise();
+  if (type === 'keysigs') return keySigTypeExercise(clef);
 
   if (type === 'note_id') {
     const accOption = cfg && cfg.acc ? cfg.acc : document.getElementById('accidentalSelect').value;
@@ -60,7 +63,9 @@ function generateExercise(cfg = null) {
   }
 
   const poolStructs = cfg ? cfg.pool : optionStructures(type).filter(s => activeOptionPills.includes(s.name));
-  const chosenStruct = poolStructs[Math.floor(Math.random() * poolStructs.length)];
+  // חזרה על טעויות: המבנה שטעו בו, ושאר האפשרויות נשארות על המסך
+  const focus = cfg && cfg.focus && poolStructs.find(st => st.name === cfg.focus);
+  const chosenStruct = focus || poolStructs[Math.floor(Math.random() * poolStructs.length)];
   let chosenInversion = activeInvPills[Math.floor(Math.random() * activeInvPills.length)];
   // למשולש מוגדל אין משמעות להיפוך: תמיד במצב יסודי, ושאלת ההיפוך נופלת
   if (inversionIrrelevant(type, chosenStruct)) chosenInversion = 0;
@@ -148,6 +153,7 @@ function goToNextExercise() {
 }
 
 function exerciseKey(ex) {
+  if (ex.uid) return ex.uid;
   if (ex.prog) return progressionKey(ex);
   if (ex.keySig) return ex.clef + ':sig:' + ex.keySig.name;
   return ex.clef + ':' + (ex.struct ? ex.struct.name : '') + ':' + ex.inversion + ':' + ex.notes.map(n => n.absLine + '/' + n.acc).join(',');
@@ -200,6 +206,8 @@ function setupAnswerUI() {
   const modeArea = document.getElementById('modeAnswersArea');
   const noteArea = document.getElementById('noteIdAnswersArea');
   const progArea = document.getElementById('progAnswersArea');
+  const melArea = document.getElementById('melodyAnswersArea');
+  melArea.style.display = 'none';
 
   progArea.style.display = 'none';
   document.body.classList.toggle('ex-prog', currentExercise.type === 'progressions');
@@ -209,7 +217,10 @@ function setupAnswerUI() {
   noteArea.style.display = 'none';
   document.getElementById('taskQuestion').hidden = true;
 
-  if (currentExercise.task) {
+  if (currentExercise.type === 'melody') {
+    melArea.style.display = 'block';
+    setupMelodyUI();
+  } else if (currentExercise.task) {
     stdArea.style.display = 'block';
     setupTaskUI();
   } else if (currentExercise.type === 'progressions') {
@@ -218,7 +229,7 @@ function setupAnswerUI() {
   } else if (currentExercise.type === 'chords' || currentExercise.type === 'septachords') {
     chordArea.style.display = 'flex';
     setupChordUI();
-  } else if (currentExercise.type === 'modes' || currentExercise.type === 'scales') {
+  } else if (currentExercise.type === 'modes' || currentExercise.type === 'scales' || currentExercise.keySig) {
     modeArea.style.display = 'flex';
     setupModeUI();
   } else if (currentExercise.type === 'note_id') {
@@ -233,7 +244,7 @@ function setupAnswerUI() {
 function setupStandardUI() {
   const container = document.getElementById('optionsButtons');
   container.innerHTML = '';
-  container.classList.remove('wide-opts');
+  container.classList.remove('wide-opts', 'tight-grid');
   currentExercise.optionsPool.forEach(opt => {
     const btn = document.createElement('button');
     btn.className = 'opt-btn';
