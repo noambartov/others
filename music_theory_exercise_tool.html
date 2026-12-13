@@ -206,6 +206,9 @@
 
   <div class="card practice-area" id="practiceArea">
     <div class="action-bar">
+      <button class="prev-btn" id="prevBtn" onclick="showPreviousExercise()" aria-label="התרגיל הקודם" title="התרגיל הקודם" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button class="play-btn" id="playAudioBtn" onclick="playOrApplySettings()">השמע</button>
       <button class="play-btn" id="playFirstNoteBtn" onclick="playFirstNoteOnly()" style="display:none;">צליל ראשון</button>
       <button class="next-btn" onclick="skipExercise()">לתרגיל הבא</button>
@@ -287,6 +290,18 @@
   <footer>
     נעם ברטוב <a href="https://noambartov.com" target="_blank" rel="noopener noreferrer">noambartov.com</a>
   </footer>
+</div>
+
+<div class="share-dialog" id="prevDialog" hidden onclick="if (event.target === this) closePreviousExercise()">
+  <div class="share-box prev-box" role="dialog" aria-labelledby="prevTitle">
+    <h3 id="prevTitle">התרגיל הקודם</h3>
+    <svg id="prevStaff" class="staff-svg prev-staff" viewBox="0 0 520 110"></svg>
+    <p class="prev-answer" id="prevAnswer"></p>
+    <div class="share-actions">
+      <button class="primary" onclick="playCurrentExercise()">השמע</button>
+      <button onclick="closePreviousExercise()">חזרה</button>
+    </div>
+  </div>
 </div>
 
 <div class="share-dialog" id="shareDialog" hidden onclick="if (event.target === this) closeShareDialog()">

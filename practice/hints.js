@@ -177,13 +177,16 @@ function showHelp() {
 function revealAnswer() {
   if (!currentExercise) return;
   const popover = document.getElementById('helpPopover');
-  let text = '';
+  const a = answerContent();
+  if (a.html) popover.innerHTML = a.html;
+  else popover.innerText = a.text;
+  popover.classList.add('visible');
+}
 
-  if (currentExercise.prog) {
-    popover.innerHTML = progressionAnswerHtml();
-    popover.classList.add('visible');
-    return;
-  }
+// התשובה לתרגיל הנוכחי: { html } במהלכים, אחרת { text }
+function answerContent() {
+  let text = '';
+  if (currentExercise.prog) return { html: progressionAnswerHtml() };
   if (currentExercise.task || currentExercise.answerText) {
     text = currentExercise.answerText;
   } else if (currentExercise.type === 'note_id') {
@@ -203,7 +206,5 @@ function revealAnswer() {
   } else {
     text = `${getStructureLabel(currentExercise.struct)}`;
   }
-
-  popover.innerText = text;
-  popover.classList.add('visible');
+  return { text };
 }

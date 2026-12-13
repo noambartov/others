@@ -41,3 +41,5 @@ let exerciseSolved = false;
 let currentPlayDirection = 'ascending';
 // הרמזים שכבר הוצגו בתרגיל הנוכחי
 let shownHints = new Set();
+// התרגיל הקודם, להצצה בחץ (אחרי שנפתר או דולג)
+let previousExercise = null;

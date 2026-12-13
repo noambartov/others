@@ -172,6 +172,10 @@ function setAppMode(mode, initial = false) {
   document.getElementById('pageTitle').textContent = isReadMode(mode) ? 'תרגול קריאה' : 'תרגול שמיעה';
   document.getElementById('displayMode').value = isReadMode(mode) ? 'both' : 'audio_only';
   training = null;
+  // מצב אחר מתחיל מחדש: בלי "התרגיל הקודם" מהמצב הקודם
+  previousExercise = null;
+  currentExercise = null;
+  updatePrevButton();
   const exType = document.getElementById('exType');
   const readOnly = ['note_id', 'keysigs', 'cadences'], earOnly = ['progressions', 'melody'];
   if ((!isReadMode(mode) && readOnly.includes(exType.value)) || (isReadMode(mode) && earOnly.includes(exType.value))) {
@@ -194,16 +198,33 @@ function setAppMode(mode, initial = false) {
   }
 }
 
+// סינון השלבים לפי קטגוריה (אותן קטגוריות כמו בתרגול החופשי). שלב עם כמה סוגים מופיע בכל אחד מהם
+const LEVEL_TYPE_ORDER = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'melody', 'progressions'];
+const levelTypes = lv => lv.cats.map(c => c.type);
+function levelFilterKey() { return 'mt_level_filter_' + (isReadMode() ? 'read' : 'ear'); }
+function setLevelFilter(type) {
+  try { localStorage.setItem(levelFilterKey(), type); } catch (e) {}
+  showLevelPicker();
+}
+
 function showLevelPicker() {
   const panel = document.getElementById('trainingPanel');
   const history = loadHistory();
+  const present = LEVEL_TYPE_ORDER.filter(t => trainLevels().some(lv => levelTypes(lv).includes(t)));
+  let filter = 'all';
+  try { filter = localStorage.getItem(levelFilterKey()) || 'all'; } catch (e) {}
+  if (!present.includes(filter)) filter = 'all';
+  const typeName = t => { const b = document.querySelector(`#exTypeRow button[data-type="${t}"]`); return b ? b.textContent : t; };
+  const filterRow = `<nav class="ex-types level-filter">${['all'].concat(present).map(t =>
+    `<button class="${t === filter ? 'active' : ''}" data-type="${t}" onclick="setLevelFilter('${t}')">${t === 'all' ? 'הכל' : typeName(t)}</button>`).join('')}</nav>`;
   document.getElementById('practiceArea').style.display = 'none';
   panel.style.display = 'block';
   updateTopbarProgress();
   // שלבי ההשוואה נשמרים בסוף הרשימה (כדי שמספרי הרמות הקיימות לא ישתנו בהיסטוריה), אבל מוצגים ראשונים
   const levels = trainLevels();
-  const compareFirst = levels.map((lv, i) => i).filter(i => levels[i].pass)
-    .concat(levels.map((lv, i) => i).filter(i => !levels[i].pass));
+  const shown = i => filter === 'all' || levelTypes(levels[i]).includes(filter);
+  const compareFirst = levels.map((lv, i) => i).filter(i => levels[i].pass && shown(i))
+    .concat(levels.map((lv, i) => i).filter(i => !levels[i].pass && shown(i)));
   const items = compareFirst.map((i, k) => {
     const lv = levels[i];
     const prev = k > 0 ? levels[compareFirst[k - 1]] : null;
@@ -219,6 +240,7 @@ function showLevelPicker() {
   }).join('');
   panel.innerHTML = `<h2>${isReadMode() ? 'אימון קריאה' : 'אימון שמיעה'}</h2>
     <p class="sub">בוחרים רמה ומקבלים ${TRAINING_LENGTH} תרגילים. נספרת רק התשובה הראשונה, ובסוף מקבלים דוח.</p>
+    ${filterRow}
     <div class="level-list">${items}</div>`;
 }
 
@@ -238,6 +260,7 @@ function buildTrainingPlan(level) {
 
 function startTraining(level) {
   training = { level, read: isReadMode(), plan: buildTrainingPlan(level), index: 0, results: [] };
+  previousExercise = null;
   document.body.classList.add('in-session');
   document.getElementById('trainingPanel').style.display = 'none';
   document.getElementById('practiceArea').style.display = 'flex';
@@ -282,6 +305,7 @@ function startDailyMix(items, review = false) {
   closeSettings();
   document.getElementById('sharedNote').hidden = true;
   training = { daily: true, review, level: null, plan, index: 0, results: [] };
+  previousExercise = null;
   document.body.classList.add('in-session', 'in-daily');
   document.getElementById('trainingPanel').style.display = 'none';
   document.getElementById('practiceArea').style.display = 'flex';

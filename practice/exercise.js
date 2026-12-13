@@ -160,6 +160,7 @@ function exerciseKey(ex) {
 }
 
 function startPractice() {
+  if (prevSaved) closePreviousExercise();
   // שורת הפתיחה של שלב מוצגת רק בתרגיל הראשון שלו
   hideLevelIntro();
   // לא חוזרים על אותו תרגיל פעמיים ברצף, כדי שיהיה ברור שהתחלף
@@ -169,7 +170,12 @@ function startPractice() {
   if (cfg && cfg.display) document.getElementById('displayMode').value = cfg.display;
   let next = generateExercise(cfg);
   for (let i = 0; next && prevKey && exerciseKey(next) === prevKey && i < 20; i++) next = generateExercise(cfg);
+  if (next && currentExercise && currentExercise !== next) {
+    previousExercise = currentExercise;
+    previousExercise.display = previousExercise.display || document.getElementById('displayMode').value;
+  }
   currentExercise = next;
+  updatePrevButton();
   if (!currentExercise) return;
 
   document.getElementById('practiceArea').style.display = 'flex';
