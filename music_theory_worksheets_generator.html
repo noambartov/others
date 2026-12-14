@@ -188,6 +188,8 @@
       background: #ffffff; border: 1px solid #e6e6e6; color: #222222; }
     .preset-card:hover { background: #fafafa; }
     .preset-card.active { background: #e6e6e6; border-color: #e6e6e6; }
+    .preset-card.mine { grid-column: 1 / -1; }
+    .preset-card:disabled { cursor: default; color: var(--muted); background: #ffffff; }
     .preset-card .preset-desc { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
     @media (max-width: 600px) { .preset-list { grid-template-columns: 1fr 1fr; } }
     .btn-add-row { background: none; color: #777777; border: none; padding: 10px 0; font: inherit; font-size: 14px; cursor: pointer; }
@@ -197,8 +199,8 @@
     .btn { padding: 11px 22px; font: inherit; font-size: 15px; border: none; border-radius: 6px; cursor: pointer; }
     .btn-generate { background: #555555; color: #ffffff; }
     .btn-generate:hover { background: #444444; }
-    .btn-answers, .btn-pdf { background: var(--tile); color: var(--text-color); }
-    .btn-answers:hover, .btn-pdf:hover { background: var(--tile-hover); }
+    .btn-answers, .btn-pdf, .btn-versions { background: var(--tile); color: var(--text-color); }
+    .btn-answers:hover, .btn-pdf:hover, .btn-versions:hover { background: var(--tile-hover); }
 
     .a4-page-container { display: flex; flex-direction: column; align-items: center; gap: 30px; margin-top: 36px; }
     /* בטלפון התצוגה המקדימה מוקטנת לרוחב המסך (fitSheets); ה-PDF תמיד בגודל מלא */
@@ -283,6 +285,7 @@
     <button class="btn btn-generate" onclick="generateSheet()">צור תרגילים</button>
     <button class="btn btn-answers" onclick="toggleAnswersPage()">דף תשובות</button>
     <button class="btn btn-pdf" onclick="downloadPDF()">הורדת PDF</button>
+    <button class="btn btn-versions" onclick="downloadPDF(3)" title="שלושה דפים שונים באותה מתכונת, ואחריהם שלושה דפי תשובות">3 גרסאות לכיתה</button>
   </div>
 
   <div class="a4-page-container fit">
@@ -290,7 +293,7 @@
       <div>
         <div class="sheet-header">
           <div>
-            <div class="sheet-eyebrow">דף תרגול</div>
+            <div class="sheet-eyebrow" id="sheetEyebrow">דף תרגול</div>
             <div class="sheet-title">תרגול תורת המוזיקה</div>
           </div>
           <div class="sheet-fields">
@@ -309,7 +312,7 @@
       <div>
         <div class="sheet-header">
           <div>
-            <div class="sheet-eyebrow">דף תשובות</div>
+            <div class="sheet-eyebrow" id="answersEyebrow">דף תשובות</div>
             <div class="sheet-title">פתרונות מלאים</div>
           </div>
           <div class="sheet-fields">
@@ -953,7 +956,8 @@ function loadPdfLibs() {
   return pdfLibs;
 }
 
-async function downloadPDF() {
+// versions > 1: כמה דפים שונים באותן הגדרות (גרסה א, ב, ג...), ואחריהם דפי התשובות שלהם באותו סדר
+async function downloadPDF(versions = 1) {
   try {
     await Promise.all([document.fonts.ready, loadPdfLibs()]);
   } catch (e) {
@@ -962,30 +966,34 @@ async function downloadPDF() {
   }
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF('p', 'mm', 'a4');
-  
   const pages = document.querySelector('.a4-page-container');
-  pages.classList.remove('fit');
-
-  const canvas1 = await html2canvas(document.getElementById('worksheet-a4'), { scale: 2 });
-  pdf.addImage(canvas1.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
-
+  const sheet = document.getElementById('worksheet-a4');
   const ansSheet = document.getElementById('answersheet-a4');
+  const eyebrows = [document.getElementById('sheetEyebrow'), document.getElementById('answersEyebrow')];
+  const eyebrowText = eyebrows.map(e => e.textContent);
   const wasHidden = ansSheet.style.display === 'none';
-  
-  if (wasHidden) {
-    ansSheet.style.display = 'flex';
-  }
-  
-  pdf.addPage();
-  const canvas2 = await html2canvas(ansSheet, { scale: 2 });
-  pdf.addImage(canvas2.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
-  
-  if (wasHidden) {
-    ansSheet.style.display = 'none';
-  }
+  pages.classList.remove('fit');
+  ansSheet.style.display = 'flex';
 
+  const shots = [[], []];
+  for (let v = 0; v < versions; v++) {
+    if (versions > 1) {
+      if (v > 0) generateSheet();
+      eyebrows.forEach((e, k) => e.textContent = `${eyebrowText[k]} · גרסה ${'אבגדה'[v]}`);
+    }
+    for (const [k, el] of [sheet, ansSheet].entries()) {
+      shots[k].push((await html2canvas(el, { scale: 2 })).toDataURL('image/png'));
+    }
+  }
+  shots[0].concat(shots[1]).forEach((img, k) => {
+    if (k > 0) pdf.addPage();
+    pdf.addImage(img, 'PNG', 0, 0, 210, 297);
+  });
+
+  eyebrows.forEach((e, k) => e.textContent = eyebrowText[k]);
+  if (wasHidden) ansSheet.style.display = 'none';
   pages.classList.add('fit');
-  pdf.save('דפי_תרגול.pdf');
+  pdf.save(versions > 1 ? `דפי_תרגול_${versions}_גרסאות.pdf` : 'דפי_תרגול.pdf');
 }
 
 // מקטין את התצוגה המקדימה של דף ה-A4 כשהמסך צר ממנו
@@ -1039,6 +1047,42 @@ const PRESETS = [
   ]}
 ];
 
+// דף מהטעויות שלי: מה שטעיתי בו לאחרונה בתרגול (אותו חישוב כמו "חזרה על טעויות" באוסף).
+// הנתונים נשמרים במכשיר בתרגול (mt_rewards), אז הכרטיס עובד רק במכשיר שבו תרגלו.
+const MISTAKE_TYPES = ['intervals', 'chords', 'septachords', 'scales'];
+function mistakesPreset() {
+  let hist = [];
+  try { hist = (JSON.parse(localStorage.getItem('mt_rewards')) || {}).hist || []; } catch (e) {}
+  const WRITE_NAMES = { 'משולשים': 'chords', 'ספטאקורדים': 'septachords', 'סולמות': 'scales' };
+  const recent = {};
+  hist.forEach(e => {
+    const [mode, kind] = String(e.k).split(':');
+    if (mode !== 'read' && mode !== 'ear') return;
+    let type = kind, name = e.i;
+    if (kind === 'write') {
+      const m = /^(.+?): (.+)$/.exec(e.i);
+      type = m ? WRITE_NAMES[m[1]] : 'intervals';
+      name = m ? m[2] : e.i;
+    }
+    if (!MISTAKE_TYPES.includes(type)) return;
+    const st = T.CATALOG[type].find(x => x.name === name);
+    if (!st) return;
+    (recent[type + '|' + st.id] = recent[type + '|' + st.id] || []).push(!!e.ok);
+  });
+  const byType = {};
+  Object.entries(recent).filter(([, r]) => r.slice(-3).includes(false)).forEach(([key]) => {
+    const [type, id] = key.split('|');
+    (byType[type] = byType[type] || []).push(id);
+  });
+  // בזיהוי סולמות אין מינור הרמוני ומלודי (אותם רק כותבים)
+  const ID_SCALES = ['major', 'minor_natural'];
+  const rows = MISTAKE_TYPES.filter(t => byType[t]).flatMap(type => ['id', 'write'].map(skill =>
+    ({ type, skill, clefs: ['sol', 'fa'], items: type === 'scales' && skill === 'id' ? byType[type].filter(id => ID_SCALES.includes(id)) : byType[type] })))
+    .filter(r => r.items.length);
+  const n = Object.values(byType).reduce((a, l) => a + l.length, 0);
+  return { name: 'דף מהטעויות שלי', desc: n ? `${n === 1 ? 'דבר אחד' : n + ' דברים'} שטעית בהם בתרגול` : 'אחרי תרגול באפליקציה', rows: rows.slice(0, 6) };
+}
+
 // לוחץ על כפתור בשורת כפתורים, כמו משתמש, כדי שהתצוגה והערך יתעדכנו יחד
 function pickSeg(selId, value) {
   const b = document.querySelector(`#${selId} + .seg button[data-v="${value}"]`);
@@ -1067,7 +1111,8 @@ function applyRowPreset(id, cfg) {
 }
 
 function applyPreset(idx) {
-  const preset = PRESETS[idx];
+  const preset = idx < PRESETS.length ? PRESETS[idx] : mistakesPreset();
+  if (!preset.rows.length) return;
   document.getElementById('rowsContainer').innerHTML = '';
   preset.rows.forEach(cfg => { addRow(); applyRowPreset(rowCounter, cfg); });
   editRow(null);
@@ -1076,8 +1121,12 @@ function applyPreset(idx) {
   generateSheet();
 }
 
-document.getElementById('presetList').innerHTML = PRESETS.map((p, k) =>
-  `<button type="button" class="preset-card" onclick="applyPreset(${k})">${p.name}<span class="preset-desc">${p.desc}</span></button>`).join('');
+function renderPresets() {
+  const mine = mistakesPreset();
+  document.getElementById('presetList').innerHTML = PRESETS.concat(mine).map((p, k) =>
+    `<button type="button" class="preset-card${k === PRESETS.length ? ' mine' : ''}" onclick="applyPreset(${k})"${p.rows.length ? '' : ' disabled'}>${p.name}<span class="preset-desc">${p.desc}</span></button>`).join('');
+}
+renderPresets();
 
 window.onload = () => { addRow(); generateSheet(); fitSheets(); };
 </script>
