@@ -898,3 +898,6 @@ body.ex-write .staff-svg { touch-action: none; cursor: pointer; user-select: non
 body.theme-clean.ex-sing .big-play-wrap { flex: 0 0 auto; min-height: 0; gap: 4px; padding: 4px 0; }
 body.theme-clean.ex-sing .big-play { width: 52px; height: 52px; }
 body.theme-clean.ex-sing .big-play svg { width: 22px; height: 22px; }
+
+.sing-switch { background: none; border: none; padding: 4px 8px; font: inherit; font-size: 14px; color: var(--text-muted); cursor: pointer; text-decoration: underline; text-decoration-color: #cccccc; text-underline-offset: 3px; }
+.sing-switch:hover { color: #222222; }

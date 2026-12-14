@@ -9,10 +9,24 @@ const SING_STAGES = [null,
   { kind: 'interval', ids: ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'm6', 'M6', 'm7', 'M7', 'P8'], dirs: ['up', 'down'] }
 ];
 // מתג "לשיר" במרווחים, אקורדים וסולמות (במושמע): התרגיל הרגיל הופך לשירה צליל אחר צליל
-const SING_TOGGLE_TYPES = ['intervals', 'chords', 'scales', 'modes'];
+const SING_TOGGLE_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes'];
 function singToggleOn() {
   const sel = document.getElementById('singModeSelect');
   return !!sel && sel.value === 'sing' && isEarMode() && SING_TOGGLE_TYPES.includes(document.getElementById('exType').value);
+}
+
+// כפתור קטן מתחת ל"השמע": מעבר בין לבחור תשובה ולשיר (אותו מתג כמו בהגדרות)
+function updateSingSwitch() {
+  const btn = document.getElementById('singSwitchBtn');
+  if (!btn) return;
+  const ok = !isTrainMode() && isEarMode() && SING_TOGGLE_TYPES.includes(document.getElementById('exType').value);
+  btn.hidden = !ok;
+  if (ok) btn.textContent = singToggleOn() ? 'לבחור תשובה במקום לשיר' : '🎤 לשיר במקום לבחור';
+}
+function toggleSingMode() {
+  setSettingValue('singModeSelect', singToggleOn() ? 'pick' : 'sing');
+  stopSinging();
+  goToNextExercise();
 }
 
 // ex0: תרגיל רגיל. שומעים את הצליל התחתון ושרים את השאר, מלמטה למעלה (כל אוקטבה נחשבת)

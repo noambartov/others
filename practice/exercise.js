@@ -231,6 +231,7 @@ function setupAnswerUI() {
   modeArea.style.display = 'none';
   noteArea.style.display = 'none';
   document.getElementById('taskQuestion').hidden = true;
+  updateSingSwitch();
 
   if (currentExercise.type === 'melody') {
     melArea.style.display = 'block';

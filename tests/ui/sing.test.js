@@ -55,7 +55,17 @@ for (const vp of Object.keys(VIEWPORTS)) {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' }, { mic: 'voice' });
       await page.locator('#exTypeRow button[data-type="chords"]').click();
       assert.strictEqual(await page.evaluate(() => document.getElementById('singModeGroup').style.display), 'flex', 'toggle offered for chords');
-      await page.evaluate(() => { setSettingValue('singModeSelect', 'sing'); goToNextExercise(); });
+      // ספטאקורדים וסולמות: הכפתור מתחת ל"השמע" מופיע, ולחיצה עליו מעבירה לשירה
+      for (const t of ['septachords', 'scales']) {
+        await page.locator(`#exTypeRow button[data-type="${t}"]`).click();
+        await page.locator('#singSwitchBtn').click();
+        assert.strictEqual(await page.evaluate(() => currentExercise.type), 'sing', t + ': sing via the button');
+        assert.ok(await page.locator('#singSwitchBtn').isVisible(), 'button stays, to switch back');
+        await page.locator('#singSwitchBtn').click();
+        assert.notStrictEqual(await page.evaluate(() => currentExercise.type), 'sing', t + ': back to picking');
+      }
+      await page.locator('#exTypeRow button[data-type="chords"]').click();
+      await page.locator('#singSwitchBtn').click();
       assert.strictEqual(await page.evaluate(() => currentExercise.type), 'sing');
       const targets = await page.evaluate(() => (window.__singing = currentExercise, currentExercise.targets.map(n => n.midiNum)));
       assert.ok(targets.length >= 3);

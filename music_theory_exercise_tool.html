@@ -52,6 +52,13 @@
           </select>
         </div>
 
+        <div class="control-group no-train ear-only-setting" id="singModeGroup" style="display: none;">
+          <label>אופן התרגול:</label>
+          <select id="singModeSelect">
+            <option value="pick" selected>לשמוע ולבחור</option>
+            <option value="sing">לשיר</option>
+          </select>
+        </div>
         <div class="control-group ear-only-setting">
           <label>כלי נגינה:</label>
           <select id="instrumentSelect" onchange="loadSamples(this.value)">
@@ -132,13 +139,6 @@
             <option value="1" selected>צעדים</option>
             <option value="2">קפיצות במשולש</option>
             <option value="3">מז׳ור ומינור</option>
-          </select>
-        </div>
-        <div class="control-group no-train ear-only-setting" id="singModeGroup" style="display: none;">
-          <label>תשובה:</label>
-          <select id="singModeSelect">
-            <option value="pick" selected>לבחור</option>
-            <option value="sing">לשיר</option>
           </select>
         </div>
         <div class="control-group no-train ear-only-setting" id="singStageGroup" style="display: none;">
@@ -254,6 +254,7 @@
         <svg viewBox="0 0 24 24" width="38" height="38"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
       </button>
       <div class="big-play-label">השמע</div>
+      <button type="button" class="sing-switch" id="singSwitchBtn" onclick="toggleSingMode()" hidden></button>
       <div class="silent-tip" id="silentTip" hidden>
         לא שומעים? בדקו שמתג השקט בצד הטלפון כבוי ושהעוצמה מופעלת.
         <button type="button" onclick="dismissSilentTip()">הבנתי</button>
