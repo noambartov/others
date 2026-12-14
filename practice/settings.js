@@ -165,6 +165,9 @@ function onExerciseTypeChange() {
   document.getElementById('scaleShowGroup').style.display = type === 'scales' ? 'flex' : 'none';
   updateScaleShow();
   document.querySelectorAll('#exTypeRow button').forEach(b => b.classList.toggle('active', b.dataset.type === type));
+  // בטלפון הנושאים בשורה אחת נגללת: הנושא הנבחר תמיד גלוי
+  const row = document.getElementById('exTypeRow'), act = row && row.querySelector('button.active');
+  if (act && row.scrollWidth > row.clientWidth) row.scrollLeft += act.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - act.offsetWidth) / 2;
 }
 
 // סולמות בקריאה: אפשר לזהות רק לפי סימני המפתח, בלי תווי הסולם
