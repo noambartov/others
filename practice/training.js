@@ -58,7 +58,19 @@ const EAR_LEVELS = [
     { label: 'ספטאקורדים', type: 'septachords', ids: T.CATALOG.septachords.map(x => x.id), inversions: [0, 1, 2, 3], play: 'random' },
     { label: 'מודוסים', type: 'modes', ids: T.CATALOG.modes.map(x => x.id) }
   ]}
-].concat(progressionLevels()).concat(compareLevels()).concat(tonalLevels());
+].concat(progressionLevels()).concat(compareLevels()).concat(tonalLevels()).concat(singLevels());
+
+// שירה עם המיקרופון: צליל, ואז מרווחים. בסוף הרשימה, כדי שההיסטוריה לא תזוז
+function singLevels() {
+  const s = stage => ({ label: 'שירה', type: 'sing', stage });
+  return [
+    { name: 'שירה 1', desc: 'שרים צליל ששמעו', cats: [s(1)],
+      tip: 'לוחצים "לשיר" ושרים את הצליל. כל אוקטבה נחשבת. הכי טוב בחדר שקט, קול אחד' },
+    { name: 'שירה 2', desc: 'מרווחים עולים: סקונדה עד אוקטבה', cats: [s(2)],
+      tip: 'שומעים צליל ושרים את המרווח שמעליו' },
+    { name: 'שירה 3', desc: 'כל המרווחים, עולים ויורדים', cats: [s(3)] }
+  ].map(l => Object.assign(l, { group: 'שירה', chain: 'sing' }));
+}
 
 // שמיעה בתוך סולם: דרגות והכתבה מלודית לסירוגין, מהקל לקשה. נשמרות בסוף הרשימה כדי שההיסטוריה לא תזוז
 function tonalLevels() {
@@ -208,7 +220,7 @@ function setAppMode(mode, initial = false) {
   currentExercise = null;
   updatePrevButton();
   const exType = document.getElementById('exType');
-  const readOnly = ['note_id', 'keysigs', 'cadences', 'write'], earOnly = ['melody'];
+  const readOnly = ['note_id', 'keysigs', 'cadences', 'write'], earOnly = ['melody', 'sing'];
   if ((!isReadMode(mode) && readOnly.includes(exType.value)) || (isReadMode(mode) && earOnly.includes(exType.value))) {
     exType.value = 'intervals';
     onExerciseTypeChange();
@@ -230,7 +242,7 @@ function setAppMode(mode, initial = false) {
 }
 
 // סינון השלבים לפי קטגוריה (אותן קטגוריות כמו בתרגול החופשי). שלב עם כמה סוגים מופיע בכל אחד מהם
-const LEVEL_TYPE_ORDER = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'write', 'melody', 'progressions'];
+const LEVEL_TYPE_ORDER = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'write', 'melody', 'progressions', 'sing'];
 const levelTypes = lv => lv.cats.map(c => c.type);
 function levelFilterKey() { return 'mt_level_filter_' + (isReadMode() ? 'read' : 'ear'); }
 function setLevelFilter(type) {
@@ -318,7 +330,7 @@ function currentSkill() {
 function itemDetail() {
   const ex = currentExercise;
   if (!ex) return null;
-  if (ex.task || ex.type === 'melody' || ex.write) return { item: ex.itemLabel, chose: null };
+  if (ex.task || ex.type === 'melody' || ex.type === 'sing' || ex.write) return { item: ex.itemLabel, chose: null };
   if (ex.prog && ex.kind === 'prog') {
     const chord = firstWrong && firstWrong.kind === 'chord';
     return { item: chord ? firstWrong.heard : 'מהלך', chose: chord ? firstWrong.label : null };
@@ -330,7 +342,7 @@ function itemDetail() {
 
 // תרגול יומי: תוכנית מהמיומנויות שהמתרגל בחר (נבנית ב-rewards.js), ורצה כמו אימון עם דוח בסוף.
 // review: חזרה על טעויות. כל פריט נושא focus, מה שטעו בו
-const STAGE_SELECTS = { progressions: 'progStageSelect', melody: 'melodyStageSelect', degrees: 'toneStageSelect' };
+const STAGE_SELECTS = { progressions: 'progStageSelect', melody: 'melodyStageSelect', degrees: 'toneStageSelect', sing: 'singStageSelect' };
 function startDailyMix(items, review = false) {
   const invs = { chords: [0, 1, 2], septachords: [0, 1, 2, 3] };
   const plan = items.map(it => ({
