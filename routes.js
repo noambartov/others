@@ -14,7 +14,7 @@
     { id: 'bagrut', name: 'הרמוניה לבגרות 5 יח״ל', who: 'תיכון, מגמה',
       steps: range('r', 8, 10).concat(range('r', 14, 16), range('e', 7, 15)) },
     { id: 'choir', name: 'שמיעה למקהלה', who: 'זמרים',
-      steps: range('e', 16, 20).concat(['e0'], range('e', 37, 42), range('k', 0, 2)) },
+      steps: range('e', 16, 20).concat(['e0', 'e43'], range('e', 37, 42), ['e44', 'e45'], range('k', 0, 2)) },
     { id: 'rhythm', name: 'קצב', who: 'כל גיל',
       steps: range('k', 0, 11) },
     { id: 'advanced', name: 'מתקדמים', who: 'תלמידים חזקים',

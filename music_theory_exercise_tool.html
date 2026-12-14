@@ -134,6 +134,14 @@
             <option value="3">מז׳ור ומינור</option>
           </select>
         </div>
+        <div class="control-group no-train ear-only-setting" id="singStageGroup" style="display: none;">
+          <label>שירה:</label>
+          <select id="singStageSelect">
+            <option value="1" selected>צליל</option>
+            <option value="2">מרווחים עולים</option>
+            <option value="3">עולים ויורדים</option>
+          </select>
+        </div>
         <div class="control-group no-train read-only-setting" id="writeWhatGroup" style="display: none;">
           <label>מה כותבים:</label>
           <select id="writeWhatSelect">
@@ -188,6 +196,7 @@
       <option value="keysigs" class="read-only-opt">סימני מפתח</option>
       <option value="write" class="read-only-opt">כתיבה</option>
       <option value="melody" class="ear-only-opt">הכתבה מלודית</option>
+      <option value="sing" class="ear-only-opt">שירה</option>
       <option value="intervals" selected>מרווחים</option>
       <option value="chords">אקורדים משולשים</option>
       <option value="septachords">ספטאקורדים</option>
@@ -206,6 +215,7 @@
     <button data-type="keysigs" class="read-only-opt" onclick="setExType('keysigs')">סימני מפתח</button>
     <button data-type="write" class="read-only-opt" onclick="setExType('write')">כתיבה</button>
     <button data-type="melody" class="ear-only-opt" onclick="setExType('melody')">הכתבה</button>
+    <button data-type="sing" class="ear-only-opt" onclick="setExType('sing')">שירה</button>
     <button data-type="progressions" onclick="setExType('progressions')">מהלכים הרמוניים</button>
   </nav>
 
@@ -300,6 +310,18 @@
       <div class="options-grid melody-grid" id="melodyButtons" dir="ltr"></div>
       <div class="melody-tools"><button type="button" class="hear-choice" onclick="melodyErase()">מחיקה</button></div>
     </div>
+    <div id="singAnswersArea" class="sing-answers" style="display: none;">
+      <div class="task-question" id="singQuestion"></div>
+      <div class="sing-row">
+        <button type="button" class="sing-mic" id="singMicBtn" onclick="toggleSinging()" aria-pressed="false">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span id="singLabel">לשיר</span>
+        </button>
+        <div class="sing-meter" id="singMeter" hidden><span class="sing-zone"></span><span class="sing-needle" id="singNeedle"></span></div>
+      </div>
+      <div class="sing-status" id="singStatus" aria-live="polite"></div>
+      <div class="sing-tip" id="singTip">הכי טוב בחדר שקט, קול אחד. כל אוקטבה נחשבת.</div>
+    </div>
     <div id="noteIdAnswersArea" style="display: none;">
       <div class="acc-selector">
         <button class="acc-btn" id="accFlat" onclick="toggleAccidental('-1')">במול (♭)</button>
@@ -362,6 +384,8 @@
 <script src="practice/tonal.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/write.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/hints.js?v={{ site.time | date: '%s' }}"></script>
+<script src="sing-core.js?v={{ site.time | date: '%s' }}"></script>
+<script src="practice/sing.js?v={{ site.time | date: '%s' }}"></script>
 <script src="help-panel.js?v={{ site.time | date: '%s' }}"></script>
 <script src="practice/main.js?v={{ site.time | date: '%s' }}"></script>
 <script src="rewards.js?v={{ site.time | date: '%s' }}"></script>

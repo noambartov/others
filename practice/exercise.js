@@ -18,6 +18,7 @@ function generateExercise(cfg = null) {
   const type = cfg ? cfg.type : document.getElementById('exType').value;
   if (type === 'progressions') return progressionExercise(cfg);
   if (type === 'melody') return melodyExercise(cfg);
+  if (type === 'sing') return singExercise(cfg);
   if (type === 'degrees' && isEarMode()) return toneExercise(cfg);
   if (cfg && cfg.task && cfg.task !== 'id') return compareExercise(cfg);
   let clefSelectVal = cfg && cfg.clef ? cfg.clef : document.getElementById('clefSelect').value;
@@ -215,12 +216,15 @@ function setupAnswerUI() {
   const progArea = document.getElementById('progAnswersArea');
   const melArea = document.getElementById('melodyAnswersArea');
   melArea.style.display = 'none';
+  const singArea = document.getElementById('singAnswersArea');
+  singArea.style.display = 'none';
   const writeArea = document.getElementById('writeAnswersArea');
   writeArea.style.display = 'none';
   document.body.classList.toggle('ex-write', !!currentExercise.write);
 
   progArea.style.display = 'none';
   document.body.classList.toggle('ex-prog', currentExercise.type === 'progressions');
+  document.body.classList.toggle('ex-sing', currentExercise.type === 'sing');
   stdArea.style.display = 'none';
   chordArea.style.display = 'none';
   modeArea.style.display = 'none';
@@ -230,6 +234,9 @@ function setupAnswerUI() {
   if (currentExercise.type === 'melody') {
     melArea.style.display = 'block';
     setupMelodyUI();
+  } else if (currentExercise.type === 'sing') {
+    singArea.style.display = 'flex';
+    setupSingUI();
   } else if (currentExercise.write) {
     writeArea.style.display = 'flex';
     setupWriteUI();

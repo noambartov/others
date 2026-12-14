@@ -11,7 +11,8 @@ function renderStaff(ex) {
   document.getElementById('playAudioBtn').style.display = dispMode === 'audio_only' || ex.keySig ? 'none' : '';
   // בהכתבה כותבים על החמשה גם בשמיעה
   const melodic = ex.type === 'melody';
-  if (dispMode === 'audio_only' && !melodic) {
+  // בשירה רואים את הצליל ששרים ממנו
+  if (dispMode === 'audio_only' && !melodic && ex.type !== 'sing') {
     container.style.display = 'none';
     return;
   }
@@ -97,7 +98,7 @@ window.addEventListener('resize', () => { if (currentExercise) renderStaff(curre
 
 function updateFirstNoteButtonUI() {
   const btn = document.getElementById('playFirstNoteBtn');
-  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.type === 'melody' || currentExercise.keySig || currentExercise.prog || currentExercise.task || currentExercise.write) {
+  if (!currentExercise || currentExercise.type === 'note_id' || currentExercise.type === 'melody' || currentExercise.type === 'sing' || currentExercise.keySig || currentExercise.prog || currentExercise.task || currentExercise.write) {
     btn.style.display = 'none';
     return;
   }

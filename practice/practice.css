@@ -878,3 +878,23 @@ body.ex-write .staff-svg { touch-action: none; cursor: pointer; user-select: non
 @media (max-width: 560px), (max-height: 860px) {
   .prog-answers.reading .prog-slot { height: 36px; }
 }
+
+/* שירה: כפתור מיקרופון, ולידו מחוג קטן (למעלה = גבוה מדי, למטה = נמוך מדי) */
+.sing-answers { flex-direction: column; align-items: center; gap: 4px; }
+.sing-row { display: flex; align-items: center; justify-content: center; gap: 14px; direction: ltr; }
+.sing-mic {
+  width: 72px; height: 72px; border-radius: 50%; border: 1px solid #d1d5db; background: #ffffff; color: #222222;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font: inherit; font-size: 13px;
+}
+.sing-mic:hover { border-color: #9ca3af; }
+.sing-mic.listening { background: #222222; border-color: #222222; color: #ffffff; box-shadow: 0 0 0 4px rgba(34, 34, 34, 0.12); }
+.sing-meter { position: relative; width: 10px; height: 64px; border-radius: 5px; background: #f0f0f0; }
+.sing-zone { position: absolute; left: 0; right: 0; top: 35%; height: 30%; border-radius: 5px; background: #e2e2e2; }
+.sing-needle { position: absolute; left: -4px; right: -4px; height: 4px; margin-bottom: -2px; bottom: 50%; border-radius: 2px; background: #9ca3af; opacity: 0; transition: bottom .08s linear; }
+.sing-meter.on .sing-needle { opacity: 1; }
+.sing-meter.in-tune .sing-needle { background: var(--success); }
+.sing-status { min-height: 20px; font-size: 14px; color: #333333; text-align: center; }
+.sing-tip { font-size: 12px; color: var(--text-muted); text-align: center; }
+body.theme-clean.ex-sing .big-play-wrap { flex: 0 0 auto; min-height: 0; gap: 4px; padding: 4px 0; }
+body.theme-clean.ex-sing .big-play { width: 52px; height: 52px; }
+body.theme-clean.ex-sing .big-play svg { width: 22px; height: 22px; }
