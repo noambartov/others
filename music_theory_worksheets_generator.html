@@ -183,6 +183,7 @@
     /* דפים מוכנים: לחיצה בונה דף שלם, ואפשר לערוך אחר כך */
     .presets { margin: 0 0 22px; }
     .presets-title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .custom-title { margin: 0 0 6px; padding-top: 14px; border-top: 1px solid #e6e6e6; }
     .preset-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .preset-card { font: inherit; text-align: right; padding: 10px 12px; border-radius: 8px; cursor: pointer;
       background: #ffffff; border: 1px solid #e6e6e6; color: #222222; }
@@ -277,6 +278,7 @@
     <div class="preset-list" id="presetList"></div>
   </div>
 
+  <div class="presets-title custom-title">או בונים דף בהתאמה אישית</div>
   <div class="controls-panel">
     <div id="rowsContainer"></div>
     <button class="btn-add-row" onclick="addRow()">+ הוספת חמשה</button>
