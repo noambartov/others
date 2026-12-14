@@ -180,6 +180,16 @@
       .row-control { position: relative; padding-left: 28px; }
       .btn-remove { position: absolute; left: 0; top: 10px; }
     }
+    /* דפים מוכנים: לחיצה בונה דף שלם, ואפשר לערוך אחר כך */
+    .presets { margin: 0 0 22px; }
+    .presets-title { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .preset-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .preset-card { font: inherit; text-align: right; padding: 10px 12px; border-radius: 8px; cursor: pointer;
+      background: #ffffff; border: 1px solid #e6e6e6; color: #222222; }
+    .preset-card:hover { background: #fafafa; }
+    .preset-card.active { background: #e6e6e6; border-color: #e6e6e6; }
+    .preset-card .preset-desc { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+    @media (max-width: 600px) { .preset-list { grid-template-columns: 1fr 1fr; } }
     .btn-add-row { background: none; color: #777777; border: none; padding: 10px 0; font: inherit; font-size: 14px; cursor: pointer; }
     .btn-add-row:hover { color: #222222; }
 
@@ -257,6 +267,11 @@
       <li>לוחצים על "דף תשובות" כדי לקבל מחוון</li>
       <li>מורידים PDF ומדפיסים</li>
     </ol>
+  </div>
+
+  <div class="presets">
+    <div class="presets-title">דף מוכן בלחיצה</div>
+    <div class="preset-list" id="presetList"></div>
   </div>
 
   <div class="controls-panel">
@@ -571,7 +586,14 @@ function pairPick(i, type, kind, k) {
   } else {
     labels[k].classList.toggle('on');
   }
-  grp.querySelector('.select-all-btn').classList.toggle('on', labels.every(l => l.classList.contains('on')));
+  syncPairBoxes(i, type);
+}
+
+// מעדכן את תיבות הסימון המוסתרות לפי הכפתורים שמסומנים בשתי השורות
+function syncPairBoxes(i, type) {
+  const container = document.getElementById(`sub_container_${i}`);
+  container.querySelectorAll('.pair-group').forEach(grp => grp.querySelector('.select-all-btn')
+    .classList.toggle('on', [...grp.querySelectorAll('label')].every(l => l.classList.contains('on'))));
   const picked = g => [...container.querySelectorAll(`.pair-group[data-kind="${g}"] label`)]
     .map((l, idx) => l.classList.contains('on') ? idx : -1).filter(x => x >= 0);
   const bases = picked('base'), invs = picked('inv');
@@ -973,6 +995,89 @@ function fitSheets() {
   pages.style.setProperty('--fit', Math.min(1, pages.parentElement.clientWidth / sheetWidth));
 }
 window.addEventListener('resize', fitSheets);
+
+// דפים מוכנים, בשמות שדומים לרמות בתרגול. כל חמשה: נושא, משימה, מפתחות ומה לכלול.
+// במרווחים ובסולמות: מזהים מ-T.CATALOG. באקורדים: מזהי האקורדים ומספרי ההיפוכים.
+const BASIC_INTERVALS = ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'm6', 'M6', 'm7', 'M7', 'P8'];
+const MAIN_SEPTS = ['major7', 'dominant7', 'minor7', 'half_diminished', 'diminished7'];
+const PRESETS = [
+  { name: 'מרווחים במפתח סול', desc: 'זכים, גדולים וקטנים', rows: [
+    { type: 'intervals', skill: 'id', clefs: ['sol'], items: BASIC_INTERVALS },
+    { type: 'intervals', skill: 'id', clefs: ['sol'], items: BASIC_INTERVALS },
+    { type: 'intervals', skill: 'write', clefs: ['sol'], items: BASIC_INTERVALS },
+    { type: 'intervals', skill: 'write', clefs: ['sol'], items: BASIC_INTERVALS }
+  ]},
+  { name: 'מרווחים בשני המפתחות', desc: 'כל המרווחים, זיהוי וכתיבה', rows: [
+    { type: 'intervals', skill: 'id', clefs: ['sol'] },
+    { type: 'intervals', skill: 'id', clefs: ['fa'] },
+    { type: 'intervals', skill: 'write', clefs: ['sol'] },
+    { type: 'intervals', skill: 'write', clefs: ['fa'] }
+  ]},
+  { name: 'משולשים והיפוכים', desc: 'כל המשולשים, זיהוי וכתיבה', rows: [
+    { type: 'chords', skill: 'id', clefs: ['sol', 'fa'], inversions: [0] },
+    { type: 'chords', skill: 'id', clefs: ['sol', 'fa'] },
+    { type: 'chords', skill: 'write', clefs: ['sol', 'fa'], inversions: [0] },
+    { type: 'chords', skill: 'write', clefs: ['sol', 'fa'] }
+  ]},
+  { name: 'ספטאקורדים עיקריים', desc: 'מצב יסודי והיפוכים', rows: [
+    { type: 'septachords', skill: 'id', clefs: ['sol', 'fa'], items: MAIN_SEPTS, inversions: [0] },
+    { type: 'septachords', skill: 'id', clefs: ['sol', 'fa'], items: MAIN_SEPTS },
+    { type: 'septachords', skill: 'write', clefs: ['sol', 'fa'], items: MAIN_SEPTS, inversions: [0] },
+    { type: 'septachords', skill: 'write', clefs: ['sol', 'fa'], items: MAIN_SEPTS }
+  ]},
+  { name: 'סולמות מז׳ור ומינור', desc: 'עד 4 סימני היתק', rows: [
+    { type: 'scales', skill: 'id', clefs: ['sol', 'fa'], items: ['major', 'minor_natural'], maxAcc: 4 },
+    { type: 'scales', skill: 'write', clefs: ['sol', 'fa'], items: ['major', 'minor_natural'], maxAcc: 4 },
+    { type: 'scales', skill: 'write', clefs: ['sol', 'fa'], items: ['minor_harmonic', 'minor_melodic'], maxAcc: 4 }
+  ]},
+  { name: 'מבחן מסכם', desc: 'מכל נושא קצת', rows: [
+    { type: 'intervals', skill: 'id', clefs: ['sol', 'fa'] },
+    { type: 'intervals', skill: 'write', clefs: ['sol', 'fa'] },
+    { type: 'chords', skill: 'id', clefs: ['sol', 'fa'] },
+    { type: 'septachords', skill: 'write', clefs: ['sol', 'fa'], items: MAIN_SEPTS, inversions: [0] },
+    { type: 'scales', skill: 'write', clefs: ['sol', 'fa'] }
+  ]}
+];
+
+// לוחץ על כפתור בשורת כפתורים, כמו משתמש, כדי שהתצוגה והערך יתעדכנו יחד
+function pickSeg(selId, value) {
+  const b = document.querySelector(`#${selId} + .seg button[data-v="${value}"]`);
+  if (b && !b.classList.contains('active')) b.click();
+}
+
+function applyRowPreset(id, cfg) {
+  pickSeg(`type_${id}`, cfg.type);
+  pickSeg(`skill_${id}`, cfg.skill);
+  document.querySelectorAll(`#clefs_${id} input`).forEach(cb => cb.checked = cfg.clefs.includes(cb.value));
+  updateSelectSummary(`clefs_${id}`);
+  const catalog = T.CATALOG[cfg.type];
+  const names = cfg.items && catalog.filter(s => cfg.items.includes(s.id)).map(s => s.name);
+  if (cfg.type === 'chords' || cfg.type === 'septachords') {
+    const sub = document.getElementById(`sub_container_${id}`);
+    sub.querySelectorAll('.pair-group[data-kind="base"] label').forEach((l, k) =>
+      l.classList.toggle('on', !cfg.items || cfg.items.includes(catalog[k].id)));
+    sub.querySelectorAll('.pair-group[data-kind="inv"] label').forEach((l, k) =>
+      l.classList.toggle('on', !cfg.inversions || cfg.inversions.includes(k)));
+    syncPairBoxes(id, cfg.type);
+  } else if (names) {
+    document.querySelectorAll(`#${cfg.type}_${id} input`).forEach(cb => cb.checked = names.includes(cb.value));
+    updateSelectSummary(`${cfg.type}_${id}`);
+  }
+  if (cfg.maxAcc !== undefined) pickSeg(`max_acc_${id}`, String(cfg.maxAcc));
+}
+
+function applyPreset(idx) {
+  const preset = PRESETS[idx];
+  document.getElementById('rowsContainer').innerHTML = '';
+  preset.rows.forEach(cfg => { addRow(); applyRowPreset(rowCounter, cfg); });
+  editRow(null);
+  document.querySelectorAll('.preset-card').forEach((c, k) => c.classList.toggle('active', k === idx));
+  document.querySelector('#worksheet-a4 .sheet-title').textContent = preset.name;
+  generateSheet();
+}
+
+document.getElementById('presetList').innerHTML = PRESETS.map((p, k) =>
+  `<button type="button" class="preset-card" onclick="applyPreset(${k})">${p.name}<span class="preset-desc">${p.desc}</span></button>`).join('');
 
 window.onload = () => { addRow(); generateSheet(); fitSheets(); };
 </script>
