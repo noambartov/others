@@ -89,7 +89,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
   describe(`pages load (${vp})`, PARALLEL, () => {
     test('home page links to every section', async () => {
       const { page, errors, close } = await openPage(vp, 'index.html');
-      for (const href of ['music_theory_exercise_tool.html', 'music_theory_worksheets_generator.html', 'rhythm_practice.html']) {
+      for (const href of ['music_theory_exercise_tool.html', 'music_theory_worksheets_generator.html', 'rhythm_practice.html', 'personal.html']) {
         assert.ok(await page.locator(`a[href*="${href}"]`).count() > 0, 'missing link to ' + href);
       }
       noErrors(errors);
@@ -666,7 +666,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
       const levels = page.locator('#trainingPanel .level-item');
       const n = await levels.count();
-      assert.strictEqual(n, 17);
+      assert.strictEqual(n, 18);
       assert.match(await page.locator('#trainingPanel h2').textContent(), /אימון קריאה/);
       for (let i = 0; i < n; i++) {
         await page.evaluate(lv => startTraining(lv), i);
@@ -684,7 +684,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
-      assert.strictEqual(hist.length, 17);
+      assert.strictEqual(hist.length, 18);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem('mt_training_history')), null, 'ear history untouched');
       assert.ok(await page.evaluate(() => Rewards._load().passed.includes('read:0')));
       // לוח השלבים מראה את השיא
@@ -1134,6 +1134,74 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#tapPad').click();
       await page.evaluate(() => finishTap());
       assert.ok(await page.locator('.summary').isVisible(), 'summary shown');
+      noErrors(errors);
+      await close();
+    });
+  });
+}
+
+// ---------- התאמה אישית: מסלולים ----------
+for (const vp of Object.keys(VIEWPORTS)) {
+  describe(`personal routes (${vp})`, PARALLEL, () => {
+    test('teacher: every route lists only existing levels, removing a level changes the link', async () => {
+      const { page, errors, close } = await openPage(vp, 'personal.html');
+      await page.locator('.choice button', { hasText: 'אני מורה' }).click();
+      const cards = page.locator('.route-card');
+      assert.strictEqual(await cards.count(), 7);
+      // כל קוד במסלולים מצביע על רמה שקיימת
+      const missing = await page.evaluate(() => Routes.LIST.filter(r => routeSteps(r).length !== r.steps.length).map(r => r.id));
+      assert.deepStrictEqual(missing, []);
+      const card = cards.filter({ hasText: 'מרווחים בלבד' });
+      await card.locator('summary').click();
+      const url = card.locator('.route-url');
+      assert.match(await url.inputValue(), /personal\.html\?route=intervals$/);
+      await card.locator('input[type=checkbox]').first().uncheck();
+      assert.match(await url.inputValue(), /route=intervals&steps=e17\./);
+      await card.locator('button', { hasText: 'פתיחה' }).click();
+      await page.waitForURL(/steps=/);
+      assert.strictEqual(await page.locator('.level-item').count(), 14);
+      noErrors(errors);
+      await close();
+    });
+
+    test('student: a route link shows progress, a level opens in training and the report leads back', async () => {
+      const passedFirst = JSON.stringify([{ t: 1, level: 16, correct: 19, total: 20 }]);
+      const { page, errors, close } = await openPage(vp, 'personal.html?route=intervals', { mt_training_history: passedFirst });
+      assert.match(await page.locator('h1').textContent(), /מרווחים בלבד/);
+      assert.match(await page.locator('.sub').first().textContent(), /1 מתוך 15/);
+      assert.match(await page.locator('.level-item').first().textContent(), /✓/);
+      // המשך: הרמה הראשונה שלא עברה
+      await page.locator('.actions .primary').click();
+      await page.waitForURL(/music_theory_exercise_tool\.html\?mode=train&level=18&route=intervals/);
+      assert.ok(await page.evaluate(() => training && training.level === 17), 'training started on the level');
+      await skipToReport(page);
+      await page.locator('#trainingPanel button', { hasText: 'חזרה למסלול' }).click();
+      await page.waitForURL(/personal\.html\?route=intervals/);
+      // הקישור נשמר: גם בלי הקישור, "אני מתרגל" פותח את המסלול
+      await page.goto(base + 'personal.html');
+      await page.locator('.choice button', { hasText: 'אני מתרגל' }).click();
+      assert.match(await page.locator('h1').textContent(), /מרווחים בלבד/);
+      noErrors(errors);
+      await close();
+    });
+
+    test('student: a rhythm level opens the rhythm step, and the report leads back to the route', async () => {
+      const { page, errors, close } = await openPage(vp, 'personal.html?route=rhythm');
+      await page.locator('.level-item').nth(1).click();
+      await page.waitForURL(/rhythm_practice\.html\?mode=train&step=2&route=rhythm/);
+      assert.match(await page.locator('#levelLine').textContent(), /שלב 2/);
+      for (let i = 0; i < 12; i++) await page.evaluate(() => trainingNext(false));
+      await page.locator('#trainingPanel button', { hasText: 'חזרה למסלול' }).click();
+      await page.waitForURL(/personal\.html\?route=rhythm/);
+      assert.match(await page.locator('.level-item').nth(1).textContent(), /שיא 0%/);
+      noErrors(errors);
+      await close();
+    });
+
+    test('reading: the intervals-only level shows right after level 4', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html?mode=rtrain');
+      const names = await page.locator('#trainingPanel .level-item .lv-name').allTextContents();
+      assert.deepStrictEqual(names.slice(3, 6), ['רמה 4', 'מרווחים בלבד', 'רמה 5']);
       noErrors(errors);
       await close();
     });
