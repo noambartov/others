@@ -26,6 +26,9 @@ applySharedSettings();
 if (!loadExerciseFromUrl() && !isTrainMode()) {
   startPractice();
 }
+// קישור לרמה מסוימת באימון (מדף ההתאמה האישית): level מתחיל מ-1
+const levelFromUrl = parseInt(new URLSearchParams(location.search).get('level'), 10);
+if (isTrainMode() && levelFromUrl >= 1 && levelFromUrl <= trainLevels().length) startTraining(levelFromUrl - 1);
 
 // "על מה לוחצים?": הסבר קצר על תפעול המסך הנוכחי
 HelpPanel.init({
