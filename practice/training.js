@@ -159,7 +159,7 @@ const READ_LEVELS = [
   { name: 'מרווחים בלבד', desc: 'כל המרווחים, בשני המפתחות', showAfter: 3, cats: [
     { label: 'מרווחים', type: 'intervals', ids: T.CATALOG.intervals.map(x => x.id), clef: 'rand' }
   ]}
-]);
+]).concat(solfegeLevels());
 
 // ניתוח הרמוני בתווים: אותם שלבים כמו במהלכים בשמיעה, בשלוש מדרגות. בסוף הרשימה, כדי שההיסטוריה לא תזוז
 function analysisLevels() {
@@ -169,6 +169,15 @@ function analysisLevels() {
     lv(1, 3, 'טוניקה, דומיננטה והיפוכים'),
     lv(2, 5, 'סובדומיננטה וקוורטסקסט קדנציאלי'),
     lv(3, 9, 'כל האקורדים, עד דומיננטות שניוניות')
+  ];
+}
+
+// סולפז׳: שרים מנגינה קצרה מהתווים (במיקרופון). בסוף הרשימה, כדי שההיסטוריה לא תזוז
+function solfegeLevels() {
+  return [
+    { name: 'סולפז׳ 1', desc: 'שרים מנגינה קצרה בצעדים', group: 'סולפז׳', chain: 'solfege',
+      tip: 'קוראים את התווים ושרים אותם בשמות הצלילים, לפי הסדר. הכפתור 🔊 משמיע את הצליל הראשון. כל אוקטבה נחשבת',
+      cats: [{ label: 'סולפז׳', type: 'sing', sight: true }] }
   ];
 }
 const READ_HISTORY_KEY = 'mt_read_training_history';
@@ -297,7 +306,7 @@ function showLevelPicker() {
 function buildTrainingPlan(level) {
   const cats = trainLevels()[level].cats.map(c => ({
     label: c.label, type: c.type, pool: c.ids ? structsById(c.type, c.ids) : [], inversions: c.inversions || [0], play: c.play || null,
-    clef: c.clef || null, acc: c.acc || null, stage: c.stage || null, kind: c.kind || null, task: c.task || null, spec: c.spec || null
+    clef: c.clef || null, acc: c.acc || null, stage: c.stage || null, kind: c.kind || null, task: c.task || null, spec: c.spec || null, sight: !!c.sight
   }));
   const plan = [];
   for (let i = 0; i < TRAINING_LENGTH; i++) plan.push(cats[i % cats.length]);

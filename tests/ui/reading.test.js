@@ -188,14 +188,16 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
       const levels = page.locator('#trainingPanel .level-item');
       const n = await levels.count();
-      assert.strictEqual(n, 18);
+      assert.strictEqual(n, 19);
       assert.match(await page.locator('#trainingPanel h2').textContent(), /אימון קריאה/);
       for (let i = 0; i < n; i++) {
         await page.evaluate(lv => startTraining(lv), i);
         // כל תרגיל ברמה מוצג על החמשה ונענה
         for (let k = 0; k < 3; k++) {
           assert.strictEqual(await page.evaluate(() => document.getElementById('displayMode').value), 'both');
-          await answerCorrectly(page);
+          // סולפז׳ נענה בשירה במיקרופון: כאן מדמים שירה נכונה של כל הצלילים
+          if (await page.evaluate(() => currentExercise.type === 'sing')) await page.evaluate(() => { sing.ex = currentExercise; sing.idx = currentExercise.targets.length - 1; singRight(); });
+          else await answerCorrectly(page);
           await waitForNextExercise(page);
         }
         assert.strictEqual(await page.evaluate(() => training.results.length), 3);
@@ -206,7 +208,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
-      assert.strictEqual(hist.length, 18);
+      assert.strictEqual(hist.length, 19);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem('mt_training_history')), null, 'ear history untouched');
       assert.ok(await page.evaluate(() => Rewards._load().passed.includes('read:0')));
       // לוח השלבים מראה את השיא

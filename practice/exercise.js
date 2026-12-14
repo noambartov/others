@@ -97,7 +97,7 @@ function generateExercise(cfg = null) {
     }
   }
 
-  return {
+  const ex = {
     type,
     struct: chosenStruct,
     clef,
@@ -110,6 +110,7 @@ function generateExercise(cfg = null) {
     playMode: cfg ? cfg.play : null,
     category: cfg ? cfg.label : null
   };
+  return !cfg && singToggleOn() ? singFromExercise(ex) : ex;
 }
 
 // רק סימני מפתח: התשובה היא המז׳ור או המינור המקביל, ושתיהן נכונות

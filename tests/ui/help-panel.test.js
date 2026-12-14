@@ -7,7 +7,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
   describe(`what to tap panel (${vp})`, PARALLEL, () => {
     test('every page: opens, shows more, closes, and stays quiet after the first look', async () => {
       const pages = [['music_theory_exercise_tool.html?mode=read', 'read:intervals'], ['music_theory_exercise_tool.html?mode=ear', 'ear:intervals'],
-        ['rhythm_practice.html', 'rhythm:write'], ['music_theory_worksheets_generator.html', 'print']];
+        ['rhythm_practice.html', 'rhythm:write'], ['music_theory_worksheets_generator.html', 'print'], ['personal.html', 'personal']];
       for (const [file, key] of pages) {
         const { page, errors, close } = await openPage(vp, file);
         const link = page.locator('.hp-link');

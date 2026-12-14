@@ -35,7 +35,7 @@ function renderStaff(ex) {
   
   let svgContent = '';
 
-  const isScaleOrMode = (ex.type === 'scales' || ex.type === 'modes' || melodic);
+  const isScaleOrMode = (ex.type === 'scales' || ex.type === 'modes' || melodic || ex.horizontal);
   const sigWidth = melodic ? ex.degKey.accCount * 11 : 0;
   // במסך צר חמשה קצרה לצליל/מרווח/אקורד, כדי שהתווים לא יתכווצו
   const width = melodic ? 130 + sigWidth + ex.degs.length * 50 : ex.degKey ? 300 : ex.keySig || (!isScaleOrMode && container.clientWidth < 560) ? 240 : 520;
