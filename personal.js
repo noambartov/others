@@ -76,8 +76,10 @@ function showRoute() {
       <div><div class="lv-name">${s.name}</div><div class="lv-desc">${s.desc}</div></div>
       <div class="lv-best">${passed(s) ? '✓ ' : ''}${s.best === null ? '' : 'שיא ' + s.best + '%'}</div>
     </button>`).join('');
+  const who = activeRoute.student ? `המסלול של ${escapeHtml(activeRoute.student)}. ` : '';
+  const toTeacher = activeRoute.form ? ' התוצאה של כל אימון נשלחת למורה.' : '';
   render(`${backTo('showHome')}<h1>${activeRoute.name}</h1>
-    <p class="sub">${done} מתוך ${steps.length} רמות הושלמו. רמה עוברת מ-85% (בקצב מ-${RHYTHM_PASS}%).</p>
+    <p class="sub">${who}${done} מתוך ${steps.length} רמות הושלמו. רמה עוברת מ-85% (בקצב מ-${RHYTHM_PASS}%).${toTeacher}</p>
     <div class="actions">
       ${next ? `<button class="primary" onclick="startStep('${next.code}')">המשך: ${next.name}</button>` : ''}
       <button onclick="toggleShare()">שליחה למורה</button>
@@ -100,10 +102,9 @@ const escapeHtml = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 function progressUrl() {
   const steps = routeSteps(activeRoute);
   const name = document.getElementById('studentName').value.trim();
-  const q = 'route=' + activeRoute.id + '&steps=' + steps.map(s => s.code).join('.')
+  const q = Routes.query({ id: activeRoute.id, steps: steps.map(s => s.code), student: name })
     + '&p=' + steps.map(s => s.best === null ? '-' : s.best).join('.')
-    + '&d=' + new Date().toISOString().slice(0, 10)
-    + (name ? '&n=' + encodeURIComponent(name) : '');
+    + '&d=' + new Date().toISOString().slice(0, 10);
   return new URL('personal.html?' + q, location.href).href;
 }
 
@@ -117,7 +118,9 @@ function toggleShare() {
   const box = document.getElementById('share');
   box.hidden = !box.hidden;
   if (box.hidden) return;
-  try { document.getElementById('studentName').value = localStorage.getItem(NAME_KEY) || ''; } catch (e) {}
+  let name = activeRoute.student || '';
+  try { name = name || localStorage.getItem(NAME_KEY) || ''; } catch (e) {}
+  document.getElementById('studentName').value = name;
   updateShareUrl();
 }
 
@@ -140,7 +143,7 @@ function showProgressReport(route, q) {
   const score = code => scores[route.steps.indexOf(code)];
   const steps = routeSteps(route).map(s => Object.assign(s, { best: /^\d{1,3}$/.test(score(s.code)) ? Math.min(100, +score(s.code)) : null }));
   const done = steps.filter(passed).length;
-  const name = (q.get('n') || '').slice(0, 40);
+  const name = route.student || '';
   const date = /^\d{4}-\d{2}-\d{2}$/.test(q.get('d')) ? q.get('d').split('-').reverse().join('.') : '';
   const items = steps.map(s => `<div class="level-item${passed(s) ? ' done' : ''}">
       <div><div class="lv-name">${s.name}</div><div class="lv-desc">${s.desc}</div></div>
@@ -160,16 +163,31 @@ function startStep(code) {
 }
 
 // ---------- מורה ----------
+// טופס מוכן שהמורה יוצר ממנו עותק (כשיהיה). בלעדיו המורה יוצר טופס משלו עם אותם 5 שדות
+const FORM_TEMPLATE = '';
+const TEACHER_FORM_KEY = 'mt_teacher_form';
 const card = id => document.querySelector(`.route-card[data-route="${id}"]`);
+const teacherForm = () => Routes.formFromLink(document.getElementById('teacherForm').value);
+
 function routeUrl(id) {
   const steps = [...card(id).querySelectorAll('input[type=checkbox]:checked')].map(c => c.value);
-  return new URL('personal.html?' + Routes.query({ id, steps }), location.href).href;
+  const student = document.getElementById('teacherStudent').value.trim();
+  return new URL('personal.html?' + Routes.query({ id, steps, student, form: teacherForm() }), location.href).href;
 }
 
 function updateRouteUrl(id) {
   const any = card(id).querySelector('input[type=checkbox]:checked');
   card(id).querySelector('.route-url').value = any ? routeUrl(id) : '';
   card(id).querySelectorAll('.actions button').forEach(b => { b.disabled = !any; });
+}
+
+function updateTeacher() {
+  const link = document.getElementById('teacherForm').value.trim();
+  try { localStorage.setItem(TEACHER_FORM_KEY, link); } catch (e) {}
+  document.getElementById('formStatus').textContent = !link ? ''
+    : teacherForm() ? '✓ הטופס מחובר. התוצאות של התלמיד יגיעו לגיליון שלך.'
+    : 'הקישור לא מתאים. צריך "קישור שמולא מראש" עם 5 שדות.';
+  Routes.LIST.forEach(r => updateRouteUrl(r.id));
 }
 
 function copyRouteLink(id, btn) {
@@ -193,10 +211,28 @@ function showTeacher() {
       </div>
     </details>`;
   }).join('');
+  const step1 = FORM_TEMPLATE
+    ? `<a href="${FORM_TEMPLATE}" target="_blank" rel="noopener">יוצרים עותק לטופס המוכן</a> (פעם אחת).`
+    : 'יוצרים טופס Google עם 5 שאלות "תשובה קצרה", בסדר הזה: שם התלמיד, מסלול, רמה, ציון, טעויות.';
   render(`${backTo('showHome')}<h1>מסלולים למורה</h1>
     <p class="sub">פותחים מסלול, מורידים רמות שלא צריך, ושולחים לתלמיד את הקישור. ההתקדמות נשמרת במכשיר של התלמיד.</p>
+    <div class="teacher-setup">
+      <input id="teacherStudent" class="route-url" placeholder="שם התלמיד (לא חובה)" maxlength="40" oninput="updateTeacher()">
+      <details class="form-setup">
+        <summary>תוצאות לגיליון שלך (לא חובה)</summary>
+        <ol class="sub">
+          <li>${step1}</li>
+          <li>בטופס: ⋮ ואז "קבלת קישור שמולא מראש". כותבים משהו בכל שדה, לוחצים "קבלת קישור" ומעתיקים.</li>
+          <li>מדביקים כאן. אחרי כל אימון של התלמיד במסלול תתווסף שורה לגיליון התשובות של הטופס.</li>
+        </ol>
+        <input id="teacherForm" class="route-url" dir="ltr" placeholder="https://docs.google.com/forms/…" oninput="updateTeacher()">
+        <p class="sub" id="formStatus"></p>
+      </details>
+    </div>
     <div class="route-list">${cards}</div>`);
-  Routes.LIST.forEach(r => updateRouteUrl(r.id));
+  try { document.getElementById('teacherForm').value = localStorage.getItem(TEACHER_FORM_KEY) || ''; } catch (e) {}
+  if (document.getElementById('teacherForm').value) document.querySelector('.form-setup').open = true;
+  updateTeacher();
 }
 
 // ---------- התחלה ----------
