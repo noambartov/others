@@ -325,7 +325,7 @@ function applySharedSettings() {
   const params = new URLSearchParams(location.search);
   const type = params.get('type');
   if (!type || !(BASE_STRUCTURES[type] || type === 'progressions' || NO_OPTION_TYPES.includes(type)) || isTrainMode()) return false;
-  if ((type === 'progressions' || type === 'melody') && isReadMode()) return false;
+  if (type === 'melody' && isReadMode()) return false;
   if ((type === 'note_id' || type === 'keysigs' || type === 'write') && !isReadMode()) return false;
   document.getElementById('exType').value = type;
   if (params.has('fmt')) setSettingValue('intervalFormatSelect', params.get('fmt'));

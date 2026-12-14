@@ -1,5 +1,6 @@
-// תרגול: מהלכים הרמוניים בשמיעה. התרגיל עצמו (מהלך, סימון והובלת קולות) נבנה ב-harmony-core.js.
-// שני סוגי שאלות: "מה המהלך?" (כותבים את כל האקורדים ואז בודקים; האקורד הראשון הוא הרמז הראשון בעזרה) ו"איך זה נגמר?" (סוג הקדנצה).
+// תרגול: מהלכים הרמוניים. התרגיל עצמו (מהלך, סימון והובלת קולות) נבנה ב-harmony-core.js.
+// בשמיעה שני סוגי שאלות: "מה המהלך?" (כותבים את כל האקורדים ואז בודקים; האקורד הראשון הוא הרמז הראשון בעזרה) ו"איך זה נגמר?" (סוג הקדנצה).
+// בקריאה זה ניתוח הרמוני: המהלך כתוב בארבעה קולות על חמשה כפולה עם סימני מפתח, וכותבים ספרות רומיות לכל אקורד.
 
 const HC = window.HarmonyCore;
 let progIndex = 1;
@@ -17,6 +18,8 @@ function progressionExercise(cfg) {
   if (kind === 'both') kind = stage >= HC.CADENCE_FROM && Math.random() < 0.35 ? 'cad' : 'prog';
   if (kind === 'cad' && stage < HC.CADENCE_FROM) kind = 'prog';
   const flags = HC.flagsFor(stage);
+  // בקריאה רק "מה המהלך" (לזיהוי קדנצות בתווים יש סוג תרגיל משלו)
+  if (isReadMode()) return analysisExercise(stage, mode, flags, cfg);
   const prog = HC.generate({ flags, mode, kind });
   return {
     type: 'progressions', kind, stage, flags, prog,
@@ -24,6 +27,27 @@ function progressionExercise(cfg) {
     notes: [], inversion: 0, optionsPool: [], inversionsPool: [],
     category: cfg ? cfg.label : null
   };
+}
+
+// ניתוח הרמוני בתווים: אותו מהלך, בכתיב של הסולם (כמו בקדנצות בתווים). בלי סימני היתק כפולים
+function analysisExercise(stage, mode, flags, cfg) {
+  for (let i = 0; i < 100; i++) {
+    const prog = HC.generate({ flags, mode, kind: 'prog' });
+    const k = keyForTonic(prog.tonic, prog.mode);
+    if (!k) continue;
+    const chords = prog.voices.map(v => v.map(m => spell(m, prog.tonic, k.letter, prog.mode)));
+    if (chords.some(ch => ch.some(n => Math.abs(n.acc) > 1))) continue;
+    // המספר של כל אקורד על החמשה = המשבצת שלו. קוורטסקסט קדנציאלי: שני אקורדים, משבצת אחת
+    const slotOf = prog.tokens.flatMap((t, si) => (HC.expand([t]).map(() => si)));
+    return {
+      type: 'progressions', kind: 'prog', stage, flags, prog,
+      struct: { name: 'מהלך' }, notes: [], inversion: 0, optionsPool: [], inversionsPool: [],
+      grand: true, clef: 'sol', chords, voices: prog.voices, degKey: k.key, keyAcc: keyAccidentals(k.key), slotOf,
+      keyName: keyLabel(k.letter, k.acc, prog.mode),
+      category: cfg ? cfg.label : null
+    };
+  }
+  return null;
 }
 
 function progressionKey(ex) {
@@ -88,6 +112,8 @@ function setupProgressionUI() {
   slots.style.display = '';
   sub.style.display = '';
   q.style.display = 'none';
+  // בקריאה המספרים מתחת לחמשה מראים איזה אקורד כותבים, אז שורת "אקורד 1 מתוך 5" מיותרת
+  document.getElementById('progAnswersArea').classList.toggle('reading', !!ex.grand);
   const n = ex.prog.chords.length;
   progAnswers = ex.prog.tokens.map(() => null);
   progLocked = new Set();
@@ -154,6 +180,8 @@ function markProgSlots() {
     s.classList.toggle('empty', !progAnswers[i] && i !== progIndex);
     s.classList.toggle('locked', progLocked.has(i));
   });
+  // בקריאה: המספר שמתחת לאקורד על החמשה מסומן יחד עם המשבצת
+  document.querySelectorAll('#staffSvg .slot-num').forEach(t => t.classList.toggle('active', Number(t.dataset.slot) === progIndex));
   const sub = document.getElementById('progSub');
   sub.innerHTML = '';
   if (progAnswers.every(Boolean)) {
@@ -163,7 +191,7 @@ function markProgSlots() {
     btn.textContent = 'בדיקה';
     btn.onclick = checkProgression;
     sub.appendChild(btn);
-  } else if (progIndex >= 0) {
+  } else if (progIndex >= 0 && !ex.grand) {
     sub.textContent = `אקורד ${progIndex + 1} מתוך ${n}`;
   }
 }
@@ -249,7 +277,10 @@ function progressionHintSteps() {
   if (ex.kind !== 'cad' && !progLocked.has(0)) {
     steps.push({ key: 'first', text: `האקורד הראשון: ${ex.prog.chords[0].text}`, progFirst: true });
   }
-  steps.push(
+  if (ex.grand) {
+    // בקריאה אין מה להקל בהשמעה: קודם הסולם, ואז משפחת האקורד
+    steps.push({ key: 'key', text: `הסולם: ${ex.keyName}` });
+  } else steps.push(
     { key: 'play', text: 'מעכשיו ההשמעה לאט יותר', play: () => playProgression({ slow: true }) },
     { key: 'bass', text: 'מעכשיו ההשמעה: קודם קו הבס לבד, ואז המהלך', play: () => playProgression({ slow: true, bassFirst: true }) }
   );

@@ -233,7 +233,7 @@ async function audioWorks(page) {
   });
 }
 
-const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'write'];
+const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', 'modes', 'degrees', 'cadences', 'keysigs', 'write', 'progressions'];
 const EAR_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes', 'progressions', 'degrees', 'melody'];
 
 for (const vp of Object.keys(VIEWPORTS)) {
@@ -486,6 +486,54 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('harmonic analysis in reading: grand staff with numbered chords, key as a hint, own group of stages', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      await page.locator('#exTypeRow button[data-type="progressions"]').click();
+      const ex = await page.evaluate(() => ({ grand: currentExercise.grand, kind: currentExercise.kind, tokens: currentExercise.prog.tokens,
+        raw: currentExercise.chords.length, acc: currentExercise.chords.flat().every(n => Math.abs(n.acc) <= 1) }));
+      assert.ok(ex.grand && ex.kind === 'prog', 'a progression on a grand staff, chords to write');
+      assert.ok(ex.acc, 'no double accidentals');
+      // מספר לכל משבצת מתחת לחמשה, והמספר של המשבצת הפעילה מודגש
+      assert.strictEqual(await page.locator('#staffSvg .slot-num').count(), ex.tokens.length);
+      assert.strictEqual(await page.locator('#staffSvg .slot-num.active').getAttribute('data-slot'), '0');
+      await page.locator(`#progButtons .opt-btn[data-token="${ex.tokens[0]}"]`).click();
+      assert.strictEqual(await page.locator('#staffSvg .slot-num.active').getAttribute('data-slot'), '1');
+      // בקריאה אין שאלת קדנצה ואין רמזי השמעה: האקורד הראשון, ואז הסולם
+      await page.locator('#settingsCollapse summary').click();
+      assert.ok(await page.locator('#progStageGroup').isVisible() && await page.locator('#progModeGroup').isVisible(), 'stage and key settings');
+      assert.ok(!(await page.locator('#progAskGroup').isVisible()), 'no cadence question in reading');
+      await page.locator('#settingsCollapse summary').click();
+      await page.locator('#helpBtn').click();
+      await page.locator('#helpBtn').click();
+      const keyName = await page.evaluate(() => currentExercise.keyName);
+      assert.match(await page.locator('#helpPopover').textContent(), new RegExp('הסולם: ' + keyName));
+      await answerCorrectly(page);
+      await waitForNextExercise(page);
+      // כל השלבים נכנסים במסך, עם החמשה הכפולה ושורת המספרים
+      await page.locator('#settingsCollapse summary').click();
+      await page.locator('#progStageGroup .seg button[data-value="9"]').click();
+      await page.locator('#settingsCollapse summary').click();
+      await page.waitForFunction(() => currentExercise.stage === 9);
+      const bar = await page.locator('.action-bar').boundingBox();
+      const vh = page.viewportSize().height;
+      assert.ok(bar.y + bar.height <= vh, `action bar visible at stage 9 (${bar.y + bar.height} > ${vh})`);
+      await answerCorrectly(page);
+      await waitForNextExercise(page);
+      // אימון לפי שלבים: קבוצה משלו, וכל שלב מתחיל
+      await page.evaluate(() => setAppMode('rtrain'));
+      assert.ok(await page.locator('#trainingPanel .level-group', { hasText: 'ניתוח הרמוני' }).count(), 'analysis group');
+      const levels = await page.evaluate(() => READ_LEVELS.map((l, i) => l.group === 'ניתוח הרמוני' ? i : -1).filter(i => i >= 0));
+      assert.strictEqual(levels.length, 3);
+      for (const lv of levels) {
+        await page.evaluate(i => startTraining(i), lv);
+        assert.ok(await page.evaluate(() => currentExercise.grand && currentExercise.type === 'progressions'));
+        await answerCorrectly(page);
+        await waitForNextExercise(page);
+      }
+      noErrors(errors);
+      await close();
+    });
+
     test('harmonic progressions in step-by-step training: own group of stages, confusions in the report', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' });
       assert.ok(await page.locator('#trainingPanel .level-group', { hasText: 'מהלכים הרמוניים' }).count(), 'progressions group');
@@ -572,7 +620,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
       const levels = page.locator('#trainingPanel .level-item');
       const n = await levels.count();
-      assert.strictEqual(n, 14);
+      assert.strictEqual(n, 17);
       assert.match(await page.locator('#trainingPanel h2').textContent(), /אימון קריאה/);
       for (let i = 0; i < n; i++) {
         await page.evaluate(lv => startTraining(lv), i);
@@ -590,7 +638,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
-      assert.strictEqual(hist.length, 14);
+      assert.strictEqual(hist.length, 17);
       assert.strictEqual(await page.evaluate(() => localStorage.getItem('mt_training_history')), null, 'ear history untouched');
       assert.ok(await page.evaluate(() => Rewards._load().passed.includes('read:0')));
       // לוח השלבים מראה את השיא
