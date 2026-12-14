@@ -459,6 +459,10 @@ function showTrainingReport(partial = false) {
 
   const strong = byItem.filter(g => g.correct === g.total && g.total >= 2).map(g => g.key);
   const weak = byItem.filter(g => g.correct / g.total < 0.7).map(g => g.key);
+  // מסלול עם טופס של מורה: שורה אחת לגיליון של המורה
+  if (!partial && !t.daily && pageRoute) {
+    Routes.report(pageRoute, { level: (t.read ? 'קריאה, ' : 'שמיעה, ') + levels[t.level].name, score: pct, mistakes: weak.join(', ') });
+  }
   const passAt = (!t.daily && levels[t.level].pass) || 85;
   // שלבי ההשוואה: "הבא" הוא השלב הבא בשלבי ההשוואה, ושאר הרמות כמו קודם
   const chain = lv => lv.pass ? 'compare' : (lv.chain || 'main');

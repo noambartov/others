@@ -181,6 +181,8 @@ function showTrainingReport() {
     .map(g => Object.assign(g, { key: PART_NAMES[g.key] }));
   const byMeter = groupBy(results, r => [r.meter]);
   const weak = byPart.filter(g => g.correct / g.total < 0.7).map(g => g.key);
+  // מסלול עם טופס של מורה: שורה אחת לגיליון של המורה
+  Routes.report(route, { level: 'קצב, שלב ' + st.n, score: pct, mistakes: weak.join(', ') });
   const hasNext = t.step < R.STEPS.length - 1;
   const passed = pct >= PASS_PCT;
   let advice;

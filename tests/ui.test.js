@@ -1340,8 +1340,8 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('.actions button', { hasText: 'שליחה למורה' }).click();
       await page.locator('#studentName').fill('דנה <b>');
       const url = await page.locator('#shareUrl').inputValue();
-      assert.match(url, /personal\.html\?route=intervals&steps=e16\.e17\.[\w.]+&p=95\.50\.-\.-/);
-      assert.match(url, /&d=\d{4}-\d{2}-\d{2}&n=/);
+      assert.match(url, /personal\.html\?route=intervals&n=[^&]+&p=95\.50\.-\.-/);
+      assert.match(url, /&d=\d{4}-\d{2}-\d{2}$/);
       // המורה פותח את הקישור במכשיר אחר
       const teacher = await openPage(vp, url.replace(base, ''));
       assert.match(await teacher.page.locator('h1').textContent(), /ההתקדמות של דנה <b>/);
@@ -1355,6 +1355,38 @@ for (const vp of Object.keys(VIEWPORTS)) {
       noErrors(errors);
       noErrors(teacher.errors);
       await teacher.close();
+      await close();
+    });
+
+    test('teacher form: a pre-filled form link goes into the student link, and each training sends a row to it', async () => {
+      const FORM = 'https://docs.google.com/forms/d/e/1FAIpQLSdTestFormId_abcdefghij/viewform?usp=pp_url&entry.1001=a&entry.1002=b&entry.1003=c&entry.1004=d&entry.1005=e';
+      const { page, errors, close } = await openPage(vp, 'personal.html');
+      const sent = [];
+      await page.route('https://docs.google.com/**', route => { sent.push({ url: route.request().url(), body: route.request().postData() }); route.fulfill({ status: 200, body: '' }); });
+      await page.locator('.choice button', { hasText: 'אני מורה' }).click();
+      await page.locator('#teacherStudent').fill('יואב');
+      await page.locator('.form-setup summary').click();
+      await page.locator('#teacherForm').fill('https://example.com/not-a-form');
+      assert.match(await page.locator('#formStatus').textContent(), /לא מתאים/);
+      await page.locator('#teacherForm').fill(FORM);
+      assert.match(await page.locator('#formStatus').textContent(), /✓/);
+      const card = page.locator('.route-card').filter({ hasText: 'מרווחים בלבד' });
+      await card.locator('summary').click();
+      const url = await card.locator('.route-url').inputValue();
+      assert.match(url, /route=intervals&n=%D7%99%D7%95%D7%90%D7%91&f=1FAIpQLSdTestFormId_abcdefghij~1001\.1002\.1003\.1004\.1005$/);
+      // התלמיד פותח את הקישור
+      await page.goto(url);
+      assert.match(await page.locator('.sub').first().textContent(), /המסלול של יואב[\s\S]*נשלחת למורה/);
+      await page.locator('.actions .primary', { hasText: 'המשך' }).click();
+      await page.waitForURL(/music_theory_exercise_tool\.html/);
+      await skipToReport(page);
+      for (let i = 0; i < 50 && !sent.length; i++) await page.waitForTimeout(100);
+      assert.strictEqual(sent.length, 1, 'one row sent');
+      assert.match(sent[0].url, /forms\/d\/e\/1FAIpQLSdTestFormId_abcdefghij\/formResponse$/);
+      const row = new URLSearchParams(sent[0].body);
+      assert.deepStrictEqual(['1001', '1002', '1003', '1004', '1005'].map(k => row.get('entry.' + k)),
+        ['יואב', 'מרווחים בלבד', 'שמיעה, השוואה 1', '0%', '']);
+      noErrors(errors);
       await close();
     });
 
