@@ -1200,7 +1200,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       assert.match(await page.locator('.sub').first().textContent(), /1 מתוך 15/);
       assert.match(await page.locator('.level-item').first().textContent(), /✓/);
       // המשך: הרמה הראשונה שלא עברה
-      await page.locator('.actions .primary').click();
+      await page.locator('.actions .primary', { hasText: 'המשך' }).click();
       await page.waitForURL(/music_theory_exercise_tool\.html\?mode=train&level=18&route=intervals/);
       assert.ok(await page.evaluate(() => training && training.level === 17), 'training started on the level');
       await skipToReport(page);
@@ -1224,6 +1224,31 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.waitForURL(/personal\.html\?route=rhythm/);
       assert.match(await page.locator('.level-item').nth(1).textContent(), /שיא 0%/);
       noErrors(errors);
+      await close();
+    });
+
+    test('progress link: the student sends scores, the teacher sees them without the route being saved', async () => {
+      const hist = JSON.stringify([{ t: 1, level: 16, correct: 19, total: 20 }, { t: 2, level: 17, correct: 10, total: 20 }]);
+      const { page, errors, close } = await openPage(vp, 'personal.html?route=intervals', { mt_training_history: hist });
+      await page.evaluate(() => { navigator.share = undefined; });
+      await page.locator('.actions button', { hasText: 'שליחה למורה' }).click();
+      await page.locator('#studentName').fill('דנה <b>');
+      const url = await page.locator('#shareUrl').inputValue();
+      assert.match(url, /personal\.html\?route=intervals&steps=e16\.e17\.[\w.]+&p=95\.50\.-\.-/);
+      assert.match(url, /&d=\d{4}-\d{2}-\d{2}&n=/);
+      // המורה פותח את הקישור במכשיר אחר
+      const teacher = await openPage(vp, url.replace(base, ''));
+      assert.match(await teacher.page.locator('h1').textContent(), /ההתקדמות של דנה <b>/);
+      assert.strictEqual(await teacher.page.locator('h1 b').count(), 0, 'name is shown as text');
+      assert.match(await teacher.page.locator('.sub').first().textContent(), /1 מתוך 15/);
+      const rows = teacher.page.locator('.level-item');
+      assert.match(await rows.nth(0).textContent(), /✓[\s\S]*95%/);
+      assert.match(await rows.nth(1).textContent(), /50%/);
+      assert.match(await rows.nth(2).textContent(), /עוד לא/);
+      assert.strictEqual(await teacher.page.evaluate(() => localStorage.getItem('mt_route')), null, 'not saved on the teacher device');
+      noErrors(errors);
+      noErrors(teacher.errors);
+      await teacher.close();
       await close();
     });
 
