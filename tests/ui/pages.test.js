@@ -54,7 +54,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
       const cards = page.locator('.preset-card');
       const n = await page.evaluate(() => PRESETS.length);
-      assert.strictEqual(n, 22, 'there are 22 ready-made sheets in 5 levels');
+      assert.strictEqual(n, 26, 'there are 26 ready-made sheets in 5 levels');
       assert.strictEqual(await page.locator('.preset-level').count(), 5);
       for (let i = 0; i < n; i++) {
         await cards.nth(i).click();
@@ -84,6 +84,47 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('.row-control:not(.collapsed) .seg button', { hasText: 'כתיבה' }).click();
       await page.locator('.btn-generate').click();
       assert.match(await page.locator('#stavesContainer .exercise-title').first().innerText(), /כתוב/);
+      noErrors(errors);
+      await close();
+    });
+
+    test('worksheets: note names, modes, degrees and cadences are built correctly', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
+      const r = await page.evaluate(() => {
+        const key = (quality, letter, acc) => ({ quality, letter, acc, name: '' });
+        const out = {};
+        out.cV = degreeChord(key('major', 0, 0), 4, 'sol');        // סול מז׳ור
+        out.aV = degreeChord(key('minor', 5, 0), 4, 'sol');        // מי מז׳ור (מההרמוני)
+        out.aVII = degreeChord(key('minor', 5, 0), 6, 'sol');      // סול# מוקטן
+        out.aII = degreeChord(key('minor', 5, 0), 1, 'sol');       // סי מוקטן
+        out.cii = degreeChord(key('major', 0, 0), 1, 'fa');
+        return {
+          cV: [out.cV.numeral, out.cV.notes.map(n => n.name).join()],
+          aV: [out.aV.numeral, out.aV.notes.map(n => n.name).join()],
+          aVII: [out.aVII.numeral, out.aVII.notes.map(n => n.name).join()],
+          aII: out.aII.numeral,
+          cii: out.cii.numeral
+        };
+      });
+      assert.deepStrictEqual(r, { cV: ['V', 'סול,סי,רה'], aV: ['V', 'מי,סול♯,סי'], aVII: ['vii°', 'סול♯,סי,רה'], aII: 'ii°', cii: 'ii' });
+      for (const name of ['שמות התווים', 'מודוסים', 'דרגות בסולם', 'קדנצות']) {
+        await page.locator('.preset-card', { hasText: name }).click();
+        for (let k = 0; k < 25; k++) {
+          await page.locator('.btn-generate').click();
+          const bad = await page.evaluate(() => [...document.querySelectorAll('#stavesContainer .staff-system')].map((sys, i) => {
+            const ans = document.querySelectorAll('#answersStavesContainer .staff-system')[i];
+            const cells = sys.querySelectorAll('.answer-cell').length;
+            const sols = [...ans.querySelectorAll('.solution-text')].filter(e => e.textContent.trim()).length;
+            const heads = ans.querySelectorAll('svg path, svg use, svg ellipse').length;
+            return cells > 0 && sols === cells && heads > 0 ? null : { i, cells, sols, heads };
+          }).filter(Boolean));
+          assert.deepStrictEqual(bad, [], name);
+        }
+      }
+      // כתיבה: התלמיד מקבל את השאלה בטקסט, וקדנצה נכתבת בשני אקורדים
+      await page.locator('.preset-card', { hasText: 'קדנצות' }).click();
+      const prompts = await page.locator('#stavesContainer .staff-system').nth(2).locator('.answer-cell').allInnerTexts();
+      assert.ok(prompts.every(t => /^קדנצה (מלאה|חצי|פלגלית|מתעתעת) ב/.test(t.trim())), prompts.join('|'));
       noErrors(errors);
       await close();
     });

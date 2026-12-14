@@ -353,11 +353,99 @@ function generateAllStructures() {
     chords: withInversions(T.CATALOG.chords, INVERSION_NAMES_TRIADS),
     septachords: withInversions(T.CATALOG.septachords, INVERSION_NAMES_SEPTS),
     scales: T.CATALOG.scales.map(s => ({ name: s.name, type: 'full', struct: s }))
-      .concat([{ name: 'לפי סימני היתק בלבד', type: 'key_signature' }])
+      .concat([{ name: 'לפי סימני היתק בלבד', type: 'key_signature' }]),
+    notenames: [{ id: 'natural', name: 'תווים טבעיים' }, { id: 'accidental', name: 'עם דיאז או במול' }],
+    modes: T.CATALOG.modes.map(s => ({ id: s.id, name: s.name, struct: s })),
+    degrees: [{ id: 'major', name: 'סולמות מז׳ור' }, { id: 'minor', name: 'סולמות מינור' }],
+    cadences: [{ id: 'full', name: 'מלאה' }, { id: 'half', name: 'חצי' }, { id: 'plagal', name: 'פלגלית' }, { id: 'deceptive', name: 'מתעתעת' }]
   };
 }
 
 const DEFINED_STRUCTURES = generateAllStructures();
+
+// נושאים שבהם התרגיל נבנה בפונקציה משלו (specialExercise) ולא מקטלוג מבנים.
+// count: כמה תרגילים בחמשה. acc: האם יש בחירת "עד כמה סימני היתק".
+const SPECIAL = {
+  notenames: { count: 5, label: 'אילו תווים', all: 'כל התווים', acc: false,
+    title: { id: 'זהה/י את שמות התווים הבאים', write: 'כתוב/י את התווים הבאים' } },
+  modes: { count: 3, label: 'אילו מודוסים', all: 'כל המודוסים', acc: false,
+    title: { id: 'זהה/י את המודוסים הבאים', write: 'כתוב/י את המודוסים הבאים' } },
+  degrees: { count: 4, label: 'באילו סולמות', all: 'מז׳ור ומינור', acc: true,
+    title: { id: 'זהה/י את דרגת האקורד בסולם', write: 'כתוב/י את האקורד לפי הדרגה והסולם' } },
+  cadences: { count: 3, label: 'אילו קדנצות', all: 'כל הקדנצות', acc: true,
+    title: { id: 'זהה/י את סוג הקדנצה', write: 'כתוב/י את הקדנצה בסולם הנתון' } }
+};
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+const CADENCE_STEPS = { full: [[4, 0]], half: [[0, 4], [3, 4]], plagal: [[3, 0]], deceptive: [[4, 5]] };
+const ltr = t => `<bdi dir="ltr">${t}</bdi>`;
+const pick = list => list[Math.floor(Math.random() * list.length)];
+
+// סולם נבחר לדרגות ולקדנצות: מז׳ור או מינור, עד maxAcc סימני היתק
+function pickKey(quality, maxAcc, used) {
+  let keys = T.KEYS.filter(k => k.accCount <= maxAcc && !used.has(quality + k.name));
+  if (!keys.length) keys = T.KEYS.filter(k => k.accCount <= maxAcc);
+  const key = pick(keys.length ? keys : T.KEYS);
+  used.add(quality + key.name);
+  const [letter, acc] = key[quality];
+  return { quality, letter, acc, name: `${T.noteName(letter, acc)} ${quality === 'major' ? 'מז׳ור' : 'מינור'}` };
+}
+
+// האקורד המשולש על דרגה d (0-6) בסולם. במינור, דרגות 5 ו-7 מהמינור ההרמוני.
+function degreeChord(key, d, clef) {
+  const id = key.quality === 'major' ? 'major' : (d === 4 || d === 6 ? 'minor_harmonic' : 'minor_natural');
+  const sc = T.build(T.findStructure('scales', id), { line: T.lineForLetter(key.letter, clef, -2), acc: key.acc, clef }).notes;
+  const midi = i => sc[i % 7].midiNum + (i >= 7 ? 12 : 0);
+  const [third, fifth] = [midi(d + 2) - midi(d), midi(d + 4) - midi(d)];
+  const q = third === 4 && fifth === 7 ? 'major' : third === 3 && fifth === 7 ? 'minor' : third === 3 && fifth === 6 ? 'diminished' : third === 4 && fifth === 8 ? 'augmented' : null;
+  if (!q) return null;
+  const root = sc[d];
+  const chord = T.build(T.findStructure('chords', q), { line: T.lineForLetter(root.letter, clef, -2), acc: root.acc, clef });
+  if (chord.notes.some(n => Math.abs(n.acc) > 1)) return null;
+  const numeral = q === 'major' ? ROMAN[d] : q === 'minor' ? ROMAN[d].toLowerCase() : q === 'diminished' ? ROMAN[d].toLowerCase() + '°' : ROMAN[d] + '+';
+  return { notes: chord.notes, numeral, name: `${root.name} ${T.findStructure('chords', q).name}` };
+}
+
+// תרגיל אחד בנושא מיוחד. groups: מה מצויר (dx = הזזה מתחילת התיבה, scale = בשורה).
+// show: מה התלמיד רואה בדף (all / first / none). prompt: הטקסט שמתחת לחמשה, לפי המשימה.
+function specialExercise(type, skill, chosen, clef, id, used) {
+  const maxAcc = parseInt(document.getElementById(`max_acc_${id}`)?.value || '6', 10);
+  const blank = '<span class="answer-line"></span>';
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (type === 'notenames') {
+      const n = T.note(Math.floor(Math.random() * 10) - 2, chosen.id === 'accidental' ? pick([-1, 1]) : 0, clef);
+      if (used.has(n.name + n.absLine) && attempt < 60) continue;
+      used.add(n.name + n.absLine);
+      return { groups: [{ notes: [n], dx: 70 }], show: skill === 'id' ? 'all' : 'none', prompt: skill === 'id' ? blank : n.name, read: '', solution: n.name };
+    }
+    if (type === 'modes') {
+      const letter = Math.floor(Math.random() * 7), acc = pick([-1, 0, 0, 1]);
+      const notes = T.build(chosen.struct, { line: T.lineForLetter(letter, clef, -2), acc, clef }).notes.slice(0, 7);
+      if (notes.some(n => Math.abs(n.acc) > 1)) continue;
+      const name = `${notes[0].name} ${chosen.name}`;
+      if (used.has(name) && attempt < 60) continue;
+      used.add(name);
+      return { groups: [{ notes, dx: 45, scale: true }], show: skill === 'id' ? 'all' : 'first',
+        prompt: skill === 'id' ? blank : `סולם ${name}`, read: notes.map(n => n.name).join('-'), solution: `סולם ${name}` };
+    }
+    const quality = type === 'degrees' ? chosen.id : pick(['major', 'minor']);
+    const key = pickKey(quality, maxAcc, used);
+    const steps = type === 'degrees' ? [[Math.floor(Math.random() * 7)]] : CADENCE_STEPS[chosen.id];
+    const chosenSteps = pick(steps);
+    const chords = chosenSteps.map(d => degreeChord(key, d, clef));
+    if (chords.some(c => !c)) continue;
+    const numerals = chords.map(c => c.numeral).join('–');
+    const groups = chords.map((c, k) => ({ notes: c.notes, dx: type === 'degrees' ? 70 : 55 + k * 80 }));
+    if (type === 'degrees') {
+      return { groups, show: skill === 'id' ? 'all' : 'none',
+        prompt: skill === 'id' ? `${key.name}: ${blank}` : `${ltr(numerals)} ב${key.name}`,
+        read: chords[0].name, solution: ltr(numerals) };
+    }
+    return { groups, show: skill === 'id' ? 'all' : 'none',
+      prompt: skill === 'id' ? `ב${key.name}: ${blank}` : `קדנצה ${chosen.name} ב${key.name}`,
+      read: chords.map(c => c.name).join(' ← '), solution: `קדנצה ${chosen.name}<br>${ltr(numerals)}` };
+  }
+  return null;
+}
 
 function buildNotesForStructure(givenLine, givenAcc, item, clef, givenVoice = 'bass') {
   if (item.baseStruct) {
@@ -420,6 +508,10 @@ function addRow() {
         <option value="chords">משולשים</option>
         <option value="septachords">ספטאקורדים</option>
         <option value="scales">סולמות</option>
+        <option value="notenames">שמות תווים</option>
+        <option value="modes">מודוסים</option>
+        <option value="degrees">דרגות</option>
+        <option value="cadences">קדנצות</option>
       </select>
     </div>
     <div class="field" id="given_voice_field_${id}" style="display:none;">
@@ -520,10 +612,11 @@ function updateRowSummary(id) {
     rest.push(pickedText([...sub.querySelectorAll('.pair-group[data-kind="base"] label')], 'כל הסוגים'));
     rest.push(pickedText([...sub.querySelectorAll('.pair-group[data-kind="inv"] label')], 'כל ההיפוכים'));
   } else {
-    rest.push(pickedText([...sub.querySelectorAll('.multi-select-dropdown label')], t === 'scales' ? 'כל הסולמות' : 'כל המרווחים'));
+    rest.push(pickedText([...sub.querySelectorAll('.multi-select-dropdown label')], SPECIAL[t] ? SPECIAL[t].all : t === 'scales' ? 'כל הסולמות' : 'כל המרווחים'));
   }
   if (row.dataset.noAcc) rest.push('בלי היתקים');
-  if (t === 'scales') rest.push(`עד ${document.getElementById(`max_acc_${id}`).value} היתקים`);
+  const maxAccSel = document.getElementById(`max_acc_${id}`);
+  if (maxAccSel) rest.push(`עד ${maxAccSel.value} היתקים`);
   const voiceField = document.getElementById(`given_voice_field_${id}`);
   if (voiceField && voiceField.style.display !== 'none') rest.push('צליל נתון ' + optText(document.getElementById(`given_voice_${id}`)));
   row.querySelector('.row-sum').innerHTML =
@@ -623,16 +716,18 @@ function onSkillOrTypeChange(i) {
     voiceField.style.display = 'none';
   }
   
-  if (type === 'scales') {
-    let scalesList = DEFINED_STRUCTURES.scales.map(s => s.name);
-    if (skill === 'id') {
+  if (type === 'scales' || SPECIAL[type]) {
+    let scalesList = DEFINED_STRUCTURES[type].map(s => s.name);
+    const pickLabel = SPECIAL[type] ? SPECIAL[type].label : 'אילו סולמות';
+    const withAcc = !SPECIAL[type] || SPECIAL[type].acc;
+    if (type === 'scales' && skill === 'id') {
       scalesList = scalesList.filter(s => s !== 'מינור הרמוני' && s !== 'מינור מלודי');
     }
 
     container.innerHTML = `
       <div class="scale-controls-wrapper">
         <div class="field multi">
-          <span class="field-label">אילו סולמות</span>
+          <span class="field-label">${pickLabel}</span>
           <div class="multi-select-container">
             <div class="multi-select-btn custom-select-btn" onclick="toggleDropdown(event, '${type}_${i}')">הכל</div>
             <div class="multi-select-dropdown" id="${type}_${i}">
@@ -641,7 +736,7 @@ function onSkillOrTypeChange(i) {
             </div>
           </div>
         </div>
-        <div class="field">
+        ${withAcc ? `<div class="field">
           <span class="field-label">עד כמה סימני היתק</span>
           <select id="max_acc_${i}">
             <option value="0">0</option>
@@ -652,7 +747,7 @@ function onSkillOrTypeChange(i) {
             <option value="5">5</option>
             <option value="6" selected>6</option>
           </select>
-        </div>
+        </div>` : ''}
       </div>`;
     segmentize(document.getElementById(`max_acc_${i}`), true);
   } else {
@@ -775,7 +870,7 @@ function generateSheet() {
     let instructionPrefix = (skill === 'id') ? 'זהה/י את' : 'כתוב/י את';
     let voiceNoteStr = (skill === 'write' && (type === 'chords' || type === 'septachords' || type === 'intervals')) ? `, מצליל ה${givenVoice === 'bass' ? 'בס' : 'סופרן'}` : '';
     let exerciseNum = `<span class="exercise-num">${idx + 1}</span>`;
-    let fullInstructionTitle = `${instructionPrefix} ${categoryName} הבאים${voiceNoteStr}`;
+    let fullInstructionTitle = SPECIAL[type] ? SPECIAL[type].title[skill] : `${instructionPrefix} ${categoryName} הבאים${voiceNoteStr}`;
 
     let studentSVG = `<svg class="staff-svg" viewBox="0 0 750 75">`;
     let answerSVG = `<svg class="staff-svg" viewBox="0 0 750 75">`;
@@ -792,7 +887,7 @@ function generateSheet() {
 
     let exercises = [];
     let usedInThisRow = new Set();
-    let exerciseCount = (type === 'scales') ? 3 : 5;
+    let exerciseCount = SPECIAL[type] ? SPECIAL[type].count : (type === 'scales') ? 3 : 5;
     let measureWidth = (710 - 20) / exerciseCount;
 
     for (let i = 0; i < exerciseCount; i++) {
@@ -808,6 +903,18 @@ function generateSheet() {
       let available = pool.filter(p => !usedInThisRow.has(p.name));
       if (available.length === 0) available = pool;
       let chosenStruct = available[Math.floor(Math.random() * available.length)];
+
+      if (SPECIAL[type]) {
+        const ex = specialExercise(type, skill, chosenStruct, clef, id, usedInThisRow);
+        if (ex) {
+          const draw = notes => ex.groups.map(g => notes(g)).join('');
+          answerSVG += draw(g => renderNotes(g.notes, measureX + g.dx, g.scale));
+          if (ex.show === 'all') studentSVG += draw(g => renderNotes(g.notes, measureX + g.dx, g.scale));
+          if (ex.show === 'first') studentSVG += renderNoteGraphic(measureX + 45, ex.groups[0].notes[0].absLine, ex.groups[0].notes[0].acc, false);
+          exercises.push({ solutionText: ex.solution, promptText: ex.prompt, readPitchesText: ex.read });
+        }
+        continue;
+      }
 
       if (chosenStruct.type === 'key_signature') {
         let maxAccLimit = parseInt(document.getElementById(`max_acc_${id}`)?.value || '6', 10);
@@ -1019,6 +1126,7 @@ const four = (type, clefs, extra = {}) => [['id', 1], ['id', 2], ['write', 3], [
   .map(([skill]) => Object.assign({ type, skill, clefs }, extra));
 // level: מספר הרמה (1-5). noAcc: הצליל הנתון בלי הפכים. given: צליל נתון בכתיבה. keySig: סימני היתק בלבד
 const PRESETS = [
+  { level: 1, name: 'שמות התווים', desc: 'תווים בודדים, סול ופה', rows: four('notenames', ALL, { items: ['natural'] }) },
   { level: 1, name: 'מרווחים זכים', desc: 'פרימה, קוורטה, קווינטה ואוקטבה', rows: four('intervals', ['sol'], { items: ['P4', 'P5', 'P8'], noAcc: true }) },
   { level: 1, name: 'סקונדות וטרצות', desc: 'קטנות וגדולות', rows: four('intervals', ['sol'], { items: ['m2', 'M2', 'm3', 'M3'], noAcc: true }) },
   { level: 1, name: 'סולם מז׳ור ראשון', desc: 'עד היתק אחד', rows: [
@@ -1085,6 +1193,7 @@ const PRESETS = [
     { type: 'chords', skill: 'id', clefs: ['alto'] },
     { type: 'chords', skill: 'write', clefs: ['alto'] }
   ]},
+  { level: 4, name: 'מודוסים', desc: 'שבעת המודוסים, זיהוי וכתיבה', rows: four('modes', ALL) },
   { level: 5, name: 'כל הספטאקורדים', desc: 'שמונה סוגים והיפוכים', rows: four('septachords', ALL) },
   { level: 5, name: 'מבחן מסכם', desc: 'מכל נושא קצת', rows: [
     { type: 'intervals', skill: 'id', clefs: ALL },
@@ -1093,6 +1202,8 @@ const PRESETS = [
     { type: 'septachords', skill: 'write', clefs: ALL, items: MAIN_SEPTS, inversions: [0] },
     { type: 'scales', skill: 'write', clefs: ALL }
   ]},
+  { level: 5, name: 'דרגות בסולם', desc: 'אקורד לפי דרגה, עד 4 היתקים', rows: four('degrees', ALL, { maxAcc: 4 }) },
+  { level: 5, name: 'קדנצות', desc: 'מלאה, חצי, פלגלית ומתעתעת', rows: four('cadences', ALL, { maxAcc: 4 }) },
   { level: 5, name: 'מבחן לדוגמה', desc: 'שלושת המפתחות, מכל הנושאים', rows: [
     { type: 'intervals', skill: 'id', clefs: ['sol', 'fa', 'alto'] },
     { type: 'septachords', skill: 'write', clefs: ALL, given: 'soprano', items: MAIN_SEPTS, inversions: [0] },
@@ -1149,7 +1260,7 @@ function applyRowPreset(id, cfg) {
   pickSeg(`skill_${id}`, cfg.skill);
   document.querySelectorAll(`#clefs_${id} input`).forEach(cb => cb.checked = cfg.clefs.includes(cb.value));
   updateSelectSummary(`clefs_${id}`);
-  const catalog = T.CATALOG[cfg.type];
+  const catalog = T.CATALOG[cfg.type] || DEFINED_STRUCTURES[cfg.type];
   const names = cfg.keySig ? [KEYSIG] : cfg.items && catalog.filter(s => cfg.items.includes(s.id)).map(s => s.name);
   document.getElementById(`row_${id}`).dataset.noAcc = cfg.noAcc ? '1' : '';
   if (cfg.given) pickSeg(`given_voice_${id}`, cfg.given);
