@@ -1,6 +1,6 @@
 // ספירת כניסות לגיליון Google של בעל האתר.
 // כל טעינת דף שולחת שורה אחת לסקריפט (Apps Script) שרץ על חשבון ה-Google שלו ורושם אותה בגיליון.
-// נשלח: שם האתר, הדף, מאיזה אתר הגיעו, טלפון או מחשב, והאם זה ביקור ראשון בדפדפן הזה.
+// נשלח: שם האתר, הדף, מאיזה אתר הגיעו, טלפון או מחשב (ואם נפתח מאפליקציה במסך הבית), והאם זה ביקור ראשון בדפדפן הזה.
 // לא נשלח שום מידע מזהה (לא כתובת IP, לא עוגיות, לא מזהה משתמש).
 // אותו קובץ מתאים גם לאתר אחר: מעתיקים אותו ומשנים את SITE.
 // ?from=... בכתובת קובע את "הגיעו מ" (קישורים מהאתר האישי), כי דפדפנים מסוימים מסתירים את המקור.
@@ -12,6 +12,36 @@
   const SEEN_KEY = 'visit-counter-seen';
   const OWNER_KEY = 'visit-counter-owner';
   const params = new URLSearchParams(location.search);
+
+  // באפליקציה שהותקנה למסך הבית (באייפון ובאייפד יש לה אחסון נפרד מספארי, ואין בה שורת כתובת)
+  // אי אפשר לפתוח את ?me=1. במקום זה: חמש הקשות מהירות על השורה התחתונה (לא על הקישור) מסמנות או מבטלות.
+  function ownerTaps() {
+    const footer = document.querySelector('footer');
+    if (!footer) return;
+    footer.style.touchAction = 'manipulation'; // בלי הגדלה בהקשה כפולה בטלפון
+    let taps = [];
+    footer.addEventListener('click', e => {
+      if (e.target.closest('a')) return;
+      const now = Date.now();
+      taps = taps.filter(t => now - t < 2500).concat(now);
+      if (taps.length < 5) return;
+      taps = [];
+      let on;
+      try {
+        on = !localStorage.getItem(OWNER_KEY);
+        if (on) localStorage.setItem(OWNER_KEY, '1'); else localStorage.removeItem(OWNER_KEY);
+      } catch (err) { return; }
+      const note = document.createElement('div');
+      note.className = 'owner-note';
+      note.textContent = on ? 'המכשיר הזה סומן כשלך' : 'הסימון בוטל';
+      note.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:9999;' +
+        'background:#333;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;';
+      document.body.appendChild(note);
+      setTimeout(() => note.remove(), 2500);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ownerTaps);
+  else ownerTaps();
 
   if (!ENDPOINT) return;
   // לא סופרים עבודה על המחשב המקומי ובדיקות
@@ -45,7 +75,9 @@
     site: owner ? SITE + ' (אני)' : SITE,
     page,
     from,
-    device: matchMedia('(pointer: coarse)').matches ? 'טלפון/טאבלט' : 'מחשב',
+    device: (matchMedia('(pointer: coarse)').matches ? 'טלפון/טאבלט' : 'מחשב') +
+      // נפתח מאפליקציה שהותקנה למסך הבית, ולא מדפדפן
+      (matchMedia('(display-mode: standalone)').matches || navigator.standalone ? ' (אפליקציה)' : ''),
     first: firstVisit
   });
 

@@ -86,6 +86,28 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('five quick taps on the footer mark this device as the owner, and five more undo it', async () => {
+      for (const file of ['index.html', 'music_theory_exercise_tool.html', 'rhythm_practice.html']) {
+        const { page, errors, close } = await openPage(vp, file);
+        const footer = page.locator('footer');
+        const owner = () => page.evaluate(() => localStorage.getItem('visit-counter-owner'));
+        // הקשה על הקישור לא נספרת
+        await page.evaluate(() => document.querySelector('footer a').addEventListener('click', e => e.preventDefault()));
+        for (let i = 0; i < 5; i++) await footer.locator('a').click();
+        assert.strictEqual(await owner(), null, file + ': taps on the link do not count');
+        for (let i = 0; i < 4; i++) await footer.click({ position: { x: 3, y: 3 } });
+        assert.strictEqual(await owner(), null, file + ': four taps are not enough');
+        await footer.click({ position: { x: 3, y: 3 } });
+        assert.strictEqual(await owner(), '1', file + ': marked');
+        await page.locator('.owner-note', { hasText: 'סומן כשלך' }).waitFor();
+        for (let i = 0; i < 5; i++) await footer.click({ position: { x: 3, y: 3 } });
+        assert.strictEqual(await owner(), null, file + ': unmarked');
+        await page.locator('.owner-note', { hasText: 'הסימון בוטל' }).waitFor();
+        noErrors(errors);
+        await close();
+      }
+    });
+
     test('worksheets: generate a sheet and the answers page', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
       await page.locator('.btn-generate').click();
