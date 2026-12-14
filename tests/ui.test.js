@@ -38,6 +38,10 @@ after(async () => {
   if (server) server.close();
 });
 
+// בדיקות באותה קבוצה רצות כמה במקביל, כל אחת בהקשר דפדפן נפרד (בלי אחסון משותף).
+// בדיקות האופליין משנות את השרת המשותף, ולכן רצות לבד בסוף.
+const PARALLEL = { concurrency: Number(process.env.UI_CONCURRENCY) || 4 };
+
 const VIEWPORTS = {
   desktop: { viewport: { width: 1280, height: 800 } },
   mobile: { ...devices['iPhone 13'], defaultBrowserType: undefined },
@@ -45,9 +49,15 @@ const VIEWPORTS = {
 
 // דף חדש עם רישום שגיאות. האתר לא אמור לטעון שום דבר מאתר אחר (גופנים וספריות PDF מאוחסנים באתר),
 // ולכן כל בקשה החוצה נחסמת ונרשמת כשגיאה. ה-service worker כבוי כאן ונבדק בנפרד למטה.
-async function openPage(viewport, file, storage = {}, { serviceWorkers = 'block' } = {}) {
+// quickTimers: ההמתנה לפני התרגיל הבא אחרי תשובה נכונה מתקצרת פי 10,
+// לבדיקות שעוברות על עשרות תרגילים ולא בודקות את התזמון עצמו.
+async function openPage(viewport, file, storage = {}, { serviceWorkers = 'block', quickTimers = false } = {}) {
   const { defaultBrowserType, ...opts } = VIEWPORTS[viewport];
   const context = await browser.newContext({ ...opts, locale: 'he-IL', serviceWorkers });
+  if (quickTimers) await context.addInitScript(() => {
+    const later = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => later(fn, fn === window.goToNextExercise ? ms / 10 : ms, ...args);
+  });
   const errors = [];
   await context.route(url => !url.href.startsWith(base), route => {
     errors.push('request outside the site: ' + route.request().url());
@@ -76,7 +86,7 @@ function noErrors(errors) {
 
 // ---------- דפי האתר נטענים ----------
 for (const vp of Object.keys(VIEWPORTS)) {
-  describe(`pages load (${vp})`, () => {
+  describe(`pages load (${vp})`, PARALLEL, () => {
     test('home page links to every section', async () => {
       const { page, errors, close } = await openPage(vp, 'index.html');
       for (const href of ['music_theory_exercise_tool.html', 'music_theory_worksheets_generator.html', 'rhythm_practice.html']) {
@@ -139,7 +149,8 @@ for (const vp of Object.keys(VIEWPORTS)) {
 
 // לוחץ על התשובה הנכונה כמו משתמש, לפי התרגיל שעל המסך
 async function answerCorrectly(page) {
-  const ex = await page.evaluate(() => ({
+  // התרגיל הנוכחי נשמר בצד: אם הוא נפתר והתרגיל הבא כבר הגיע, לא עונים על החדש בטעות
+  const ex = await page.evaluate(() => (window.__answering = currentExercise, {
     type: currentExercise.type,
     name: currentExercise.keySig ? currentExercise.answers[0].struct.name : currentExercise.struct ? currentExercise.struct.name : null,
     inversion: currentExercise.inversion,
@@ -184,7 +195,8 @@ async function answerCorrectly(page) {
     const type = page.locator(`#chordTypeButtons .opt-btn[data-name="${ex.name}"]`);
     if (await type.isVisible()) await type.click();
     const inv = page.locator(`#chordInvButtons .opt-btn[data-inv="${ex.inversion}"]`);
-    if (await inv.isVisible()) await inv.click();
+    const open = await page.evaluate(() => currentExercise === window.__answering && !exerciseSolved);
+    if (open && await inv.isVisible()) await inv.click();
   } else if (ex.type === 'scales' || ex.type === 'modes' || ex.keySig) {
     if (await page.locator('#modeNoteNameButtons').isVisible()) {
       await acc('modeAcc', ex.root.acc);
@@ -194,7 +206,8 @@ async function answerCorrectly(page) {
   } else {
     await click(`#optionsButtons .opt-btn[data-name="${ex.name}"]`);
   }
-  await page.waitForFunction(() => document.getElementById('feedback').classList.contains('success') && exerciseSolved);
+  await page.waitForFunction(() => (document.getElementById('feedback').classList.contains('success') && exerciseSolved)
+    || currentExercise !== window.__answering);
 }
 
 // כתיבה על החמשה: נקודה במסך לשורה בחמשה (x ביחידות של ה-SVG)
@@ -247,6 +260,17 @@ async function waitForNextExercise(page) {
   }
 }
 
+// דילוג לסוף השלב והצגת הדוח. אם נפתח שיר חדש באוסף, מחכים לחלון שלו וסוגרים אותו
+// (בבדיקות המהירות התרגיל הבא היה מגיע לפני החלון, והחלון היה מסתיר אותו).
+async function skipToReport(page) {
+  const count = () => page.evaluate(() => Object.keys(Rewards._load().unlocked).length);
+  const before = await count();
+  await page.evaluate(() => { training.index = training.plan.length; goToNextExercise(); });
+  if (await count() > before) {
+    await page.locator('#rewardDialog:not([hidden]) .primary').click();
+  }
+}
+
 async function audioWorks(page) {
   return page.evaluate(async () => {
     const ctx = getAudioContext();
@@ -259,7 +283,7 @@ const READ_TYPES = ['note_id', 'intervals', 'chords', 'septachords', 'scales', '
 const EAR_TYPES = ['intervals', 'chords', 'septachords', 'scales', 'modes', 'progressions', 'degrees', 'melody'];
 
 for (const vp of Object.keys(VIEWPORTS)) {
-  describe(`practice (${vp})`, () => {
+  describe(`practice (${vp})`, PARALLEL, () => {
     for (const type of READ_TYPES) {
       test(`reading: ${type}`, async () => {
         const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
@@ -532,7 +556,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
     });
 
     test('comparison stages: listed first, every stage plays and takes answers, wrong answers count', async () => {
-      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' });
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' }, { quickTimers: true });
       assert.match(await page.locator('#trainingPanel .level-group').first().textContent(), /השוואות/);
       assert.match(await page.locator('#trainingPanel .level-item').first().textContent(), /טרצה גדולה מול אוקטבה/);
       const stages = await page.evaluate(() => EAR_LEVELS.map((l, i) => l.pass ? i : -1).filter(i => i >= 0));
@@ -548,7 +572,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
           await waitForNextExercise(page);
         }
         assert.ok(!(await page.locator('#levelIntro').isVisible()), 'intro gone after answering');
-        await page.evaluate(() => { training.index = training.plan.length; goToNextExercise(); });
+        await skipToReport(page);
         assert.ok(await page.locator('.report-score').isVisible(), 'report shown');
       }
       for (const t of ['id', 'which', 'same', 'changed', 'bass']) assert.ok(tasks.has(t), 'task seen: ' + t);
@@ -588,7 +612,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
     });
 
     test('reading step-by-step training: tabs, every level, report by clef', async () => {
-      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html?mode=read', {});
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html?mode=read', {}, { quickTimers: true });
       assert.ok(await page.locator('#modeTabs button[data-mode="read"]').isVisible(), 'read free tab');
       assert.ok(!(await page.locator('#modeTabs button[data-mode="train"]').isVisible()), 'ear tabs hidden in reading');
       await page.locator('#modeTabs button[data-mode="rtrain"]').click();
@@ -608,7 +632,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
         const clefs = await page.evaluate(() => training.results.map(r => r.clef));
         if (i === 0) assert.ok(clefs.every(c => c === 'sol'), 'level 1 is treble clef');
         if (i === 1) assert.ok(clefs.every(c => c === 'fa'), 'level 2 is bass clef');
-        await page.evaluate(() => { training.index = training.plan.length; goToNextExercise(); });
+        await skipToReport(page);
         assert.ok(await page.locator('#trainingPanel .report-score').isVisible(), 'report shown');
       }
       const hist = await page.evaluate(() => JSON.parse(localStorage.getItem('mt_read_training_history')));
@@ -696,7 +720,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
     });
 
     test('ear training: degree and dictation stages in their own group, and the report', async () => {
-      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' });
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'train' }, { quickTimers: true });
       assert.ok(await page.locator('#trainingPanel .level-group', { hasText: 'מנגינה ודרגות' }).count(), 'group listed');
       const stages = await page.evaluate(() => EAR_LEVELS.map((l, i) => l.chain === 'tonal' ? i : -1).filter(i => i >= 0));
       assert.strictEqual(stages.length, 6);
@@ -706,7 +730,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
           await answerCorrectly(page);
           await waitForNextExercise(page);
         }
-        await page.evaluate(() => { training.index = training.plan.length; goToNextExercise(); });
+        await skipToReport(page);
         assert.ok(await page.locator('.report-score').isVisible(), 'report shown');
       }
       // מהשלב האחרון לא מוצע "לרמה הבאה" לקבוצה אחרת
@@ -827,7 +851,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
 
 // ---------- תרגול מקצב ----------
 for (const vp of Object.keys(VIEWPORTS)) {
-  describe(`rhythm practice (${vp})`, () => {
+  describe(`rhythm practice (${vp})`, PARALLEL, () => {
     test('dictation: play and pick the right bar', async () => {
       const { page, errors, close } = await openPage(vp, 'rhythm_practice.html?answer=choose');
       await page.locator('#kindRow button[data-kind="dictation"]').click();
@@ -1070,7 +1094,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
 
 // ---------- "על מה לוחצים?" ----------
 for (const vp of Object.keys(VIEWPORTS)) {
-  describe(`what to tap panel (${vp})`, () => {
+  describe(`what to tap panel (${vp})`, PARALLEL, () => {
     test('every page: opens, shows more, closes, and stays quiet after the first look', async () => {
       const pages = [['music_theory_exercise_tool.html?mode=read', 'read:intervals'], ['music_theory_exercise_tool.html?mode=ear', 'ear:intervals'],
         ['rhythm_practice.html', 'rhythm:write'], ['music_theory_worksheets_generator.html', 'print']];
