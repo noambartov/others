@@ -142,7 +142,18 @@ const READ_LEVELS = [
     { label: 'כתיבת ספטאקורדים', type: 'write', clef: 'rand', spec: { what: 'septachords' } },
     { label: 'כתיבת סולמות', type: 'write', clef: 'rand', spec: { what: 'scales' } }
   ]}
-];
+].concat(analysisLevels());
+
+// ניתוח הרמוני בתווים: אותם שלבים כמו במהלכים בשמיעה, בשלוש מדרגות. בסוף הרשימה, כדי שההיסטוריה לא תזוז
+function analysisLevels() {
+  const lv = (n, stage, desc) => ({ name: 'ניתוח ' + n, desc, group: 'ניתוח הרמוני',
+    cats: [{ label: 'ניתוח הרמוני', type: 'progressions', stage, kind: 'prog' }] });
+  return [
+    lv(1, 3, 'טוניקה, דומיננטה והיפוכים'),
+    lv(2, 5, 'סובדומיננטה וקוורטסקסט קדנציאלי'),
+    lv(3, 9, 'כל האקורדים, עד דומיננטות שניוניות')
+  ];
+}
 const READ_HISTORY_KEY = 'mt_read_training_history';
 const CLEF_NAMES = { sol: 'מפתח סול', fa: 'מפתח פה', alto: 'מפתח דו אלט' };
 
@@ -190,7 +201,7 @@ function setAppMode(mode, initial = false) {
   currentExercise = null;
   updatePrevButton();
   const exType = document.getElementById('exType');
-  const readOnly = ['note_id', 'keysigs', 'cadences', 'write'], earOnly = ['progressions', 'melody'];
+  const readOnly = ['note_id', 'keysigs', 'cadences', 'write'], earOnly = ['melody'];
   if ((!isReadMode(mode) && readOnly.includes(exType.value)) || (isReadMode(mode) && earOnly.includes(exType.value))) {
     exType.value = 'intervals';
     onExerciseTypeChange();

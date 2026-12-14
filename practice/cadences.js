@@ -130,5 +130,14 @@ function renderGrandStaff(ex, width) {
       });
     });
   });
+  // ניתוח הרמוני: מספר המשבצת מתחת לכל אקורד (לקוורטסקסט קדנציאלי מספר אחד באמצע שני האקורדים)
+  if (ex.slotOf) {
+    const xs = {};
+    ex.slotOf.forEach((s, ci) => { (xs[s] = xs[s] || []).push(x0 + step * (ci + 0.5)); });
+    Object.keys(xs).forEach(s => {
+      const x = xs[s].reduce((a, b) => a + b, 0) / xs[s].length;
+      out += `<text class="slot-num" data-slot="${s}" x="${x}" y="${GRAND.height + 14}" text-anchor="middle">${Number(s) + 1}</text>`;
+    });
+  }
   return out;
 }

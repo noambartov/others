@@ -866,3 +866,11 @@ body.ex-write .staff-svg { touch-action: none; cursor: pointer; user-select: non
 .write-note.wrong { color: #c62828; }
 .write-ghost { opacity: 0.35; }
 .write-sel { margin-inline-end: 12px; font-weight: 500; color: #222222; }
+
+/* ניתוח הרמוני: מספר האקורד מתחת לחמשה, מודגש כשהמשבצת שלו פעילה */
+.slot-num { font-size: 12px; fill: var(--text-muted); font-family: inherit; }
+.slot-num.active { fill: var(--primary); font-weight: 700; }
+.prog-answers.reading .prog-sub:empty { display: none; }
+@media (max-width: 560px), (max-height: 860px) {
+  .prog-answers.reading .prog-slot { height: 36px; }
+}

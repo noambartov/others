@@ -23,10 +23,11 @@ function renderStaff(ex) {
     renderWriteStaff(ex, container, svg);
     return;
   }
-  // קדנצות: חמשה כפולה בארבעה קולות
+  // קדנצות וניתוח הרמוני: חמשה כפולה בארבעה קולות
   if (ex.grand) {
     const w = container.clientWidth < 560 ? 380 : 520;
-    svg.setAttribute('viewBox', `0 0 ${w} ${GRAND.height}`);
+    // בניתוח הרמוני יש מתחת לחמשה שורה של מספרי האקורדים
+    svg.setAttribute('viewBox', `0 0 ${w} ${GRAND.height + (ex.slotOf ? 22 : 0)}`);
     svg.innerHTML = renderGrandStaff(ex, w);
     return;
   }
