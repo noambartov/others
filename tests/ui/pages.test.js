@@ -54,7 +54,8 @@ for (const vp of Object.keys(VIEWPORTS)) {
       const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
       const cards = page.locator('.preset-card');
       const n = await page.evaluate(() => PRESETS.length);
-      assert.ok(n >= 6, 'there are ready-made sheets');
+      assert.strictEqual(n, 22, 'there are 22 ready-made sheets in 5 levels');
+      assert.strictEqual(await page.locator('.preset-level').count(), 5);
       for (let i = 0; i < n; i++) {
         await cards.nth(i).click();
         const r = await page.evaluate(i => ({
@@ -68,9 +69,17 @@ for (const vp of Object.keys(VIEWPORTS)) {
         assert.deepStrictEqual(r, { rows: r.expected, collapsed: r.expected, staves: r.expected, answers: r.expected, expected: r.expected, title: true });
       }
       // דף מוכן נשאר עריך: הסולמות במפתח סול ופה עד 4 היתקים
-      await cards.nth(4).click();
+      await page.locator('.preset-card', { hasText: 'סולמות מז׳ור ומינור' }).click();
       const scales = await page.evaluate(() => [...document.querySelectorAll('[id^="scales_"] input:checked')].map(c => c.value));
       assert.deepStrictEqual(scales, ['מז׳ור', 'מינור טבעי', 'מז׳ור', 'מינור טבעי', 'מינור הרמוני', 'מינור מלודי']);
+      // אפשרויות מיוחדות של דפים מוכנים: בלי היתקים, צליל סופרן, סימני היתק בלבד
+      await page.locator('.preset-card', { hasText: 'מרווחים זכים' }).click();
+      assert.match(await page.locator('.sum-rest').first().innerText(), /בלי היתקים/);
+      await page.locator('.preset-card', { hasText: 'כתיבה מצליל סופרן' }).click();
+      assert.strictEqual(await page.evaluate(() => document.getElementById('given_voice_' + document.querySelector('.row-control').id.split('_')[1]).value), 'soprano');
+      await page.locator('.preset-card', { hasText: 'סימני היתק ראשונים' }).click();
+      assert.deepStrictEqual(await page.evaluate(() => [...document.querySelectorAll('[id^="scales_"] input:checked')].map(c => c.value)), Array(4).fill('לפי סימני היתק בלבד'));
+      await page.locator('.preset-card', { hasText: 'סולמות מז׳ור ומינור' }).click();
       await page.locator('.row-sum').first().click();
       await page.locator('.row-control:not(.collapsed) .seg button', { hasText: 'כתיבה' }).click();
       await page.locator('.btn-generate').click();
