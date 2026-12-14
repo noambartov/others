@@ -156,7 +156,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
     test('worksheets: every ready-made sheet builds its staves and answers', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
       const cards = page.locator('.preset-card');
-      const n = await cards.count();
+      const n = await page.evaluate(() => PRESETS.length);
       assert.ok(n >= 6, 'there are ready-made sheets');
       for (let i = 0; i < n; i++) {
         await cards.nth(i).click();
@@ -178,6 +178,50 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('.row-control:not(.collapsed) .seg button', { hasText: 'כתיבה' }).click();
       await page.locator('.btn-generate').click();
       assert.match(await page.locator('#stavesContainer .exercise-title').first().innerText(), /כתוב/);
+      noErrors(errors);
+      await close();
+    });
+
+    test('worksheets: a sheet from my mistakes, and 3 versions for a class', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
+      const mine = page.locator('.preset-card.mine');
+      assert.ok(await mine.isDisabled(), 'no practice yet, so no sheet from mistakes');
+      // טעויות מהתרגול: טרצה קטנה (קריאה), מינור (שמיעה), וכתיבת סולם מינור הרמוני. קווינטה זכה תוקנה שלוש פעמים ברצף
+      await page.evaluate(() => {
+        const hist = [
+          { k: 'read:intervals', i: 'טרצה קטנה', ok: false, c: 'טרצה גדולה' },
+          { k: 'ear:chords', i: 'מינור', ok: false },
+          { k: 'read:write', i: 'סולמות: מינור הרמוני', ok: false },
+          { k: 'read:intervals', i: 'קווינטה זכה', ok: false },
+          ...[1, 2, 3].map(() => ({ k: 'read:intervals', i: 'קווינטה זכה', ok: true })),
+          { k: 'rhythm:tap', i: 'משהו', ok: false }
+        ];
+        localStorage.setItem('mt_rewards', JSON.stringify({ hist }));
+        renderPresets();
+      });
+      assert.match(await mine.innerText(), /3 דברים/);
+      await mine.click();
+      const r = await page.evaluate(() => ({
+        rows: [...document.querySelectorAll('.row-control')].map(row => {
+          const id = row.id.split('_')[1];
+          const type = document.getElementById('type_' + id).value;
+          return type + ':' + document.getElementById('skill_' + id).value + ':' +
+            [...document.querySelectorAll(`#${type}_${id} input:checked`)].map(c => c.value).join('+');
+        }),
+        staves: document.getElementById('stavesContainer').children.length
+      }));
+      assert.deepStrictEqual(r.rows, ['intervals:id:טרצה קטנה', 'intervals:write:טרצה קטנה',
+        'chords:id:מינור יסודי+מינור היפוך ראשון+מינור היפוך שני', 'chords:write:מינור יסודי+מינור היפוך ראשון+מינור היפוך שני',
+        'scales:write:מינור הרמוני']);
+      assert.strictEqual(r.staves, 5);
+
+      // 3 גרסאות: שישה עמודים ב-PDF, והדף על המסך חוזר לכותרת הרגילה
+      const download = page.waitForEvent('download', { timeout: 60000 });
+      await page.locator('.btn-versions').click();
+      const file = await (await download).path();
+      const pdf = fs.readFileSync(file).toString('latin1');
+      assert.strictEqual((pdf.match(/\/Type \/Page[^s]/g) || []).length, 6, 'six pages');
+      assert.strictEqual(await page.locator('#sheetEyebrow').innerText(), 'דף תרגול');
       noErrors(errors);
       await close();
     });
