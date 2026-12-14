@@ -51,6 +51,29 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('singing toggle in chords: sing every note in turn; sight-singing level is last in the reading list', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' }, { mic: 'voice' });
+      await page.locator('#exTypeRow button[data-type="chords"]').click();
+      assert.strictEqual(await page.evaluate(() => document.getElementById('singModeGroup').style.display), 'flex', 'toggle offered for chords');
+      await page.evaluate(() => { setSettingValue('singModeSelect', 'sing'); goToNextExercise(); });
+      assert.strictEqual(await page.evaluate(() => currentExercise.type), 'sing');
+      const targets = await page.evaluate(() => (window.__singing = currentExercise, currentExercise.targets.map(n => n.midiNum)));
+      assert.ok(targets.length >= 3);
+      assert.match(await page.locator('#singQuestion').textContent(), new RegExp('1/' + targets.length));
+      await page.locator('#singMicBtn').click();
+      await page.locator('#singMicBtn.listening').waitFor();
+      for (let i = 0; i < targets.length; i++) {
+        await page.evaluate(m => __voice(m), targets[i] > 66 ? targets[i] - 12 : targets[i] + 12); // תוך טווח הזיהוי (עד כ-1100Hz)
+        if (i < targets.length - 1) await page.waitForFunction(n => document.getElementById('singQuestion').textContent.includes(`${n}/`), i + 2, { timeout: 15000 });
+      }
+      await page.waitForFunction(() => exerciseSolved && currentExercise === window.__singing, null, { timeout: 15000 });
+      assert.ok(await page.locator('#staffSvg path').count() >= 3, 'whole chord shown after singing');
+      const last = await page.evaluate(() => { const l = READ_LEVELS[READ_LEVELS.length - 1]; const ex = generateExercise(l.cats[0]); return { name: l.name, n: ex.targets.length, sight: ex.sight, steps: ex.targets.every((t, i) => !i || t.midiNum !== ex.targets[i - 1].midiNum) }; });
+      assert.deepStrictEqual(last, { name: 'סולפז׳ 1', n: 4, sight: true, steps: true });
+      noErrors(errors);
+      await close();
+    });
+
     test('singing without microphone permission: a short message, and skipping still works', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' }, { mic: 'denied' });
       await page.locator('#exTypeRow button[data-type="sing"]').click();

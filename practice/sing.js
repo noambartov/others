@@ -8,6 +8,34 @@ const SING_STAGES = [null,
   { kind: 'interval', ids: SING_INTERVALS_EASY, dirs: ['up'] },
   { kind: 'interval', ids: ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'm6', 'M6', 'm7', 'M7', 'P8'], dirs: ['up', 'down'] }
 ];
+// מתג "לשיר" במרווחים, אקורדים וסולמות (במושמע): התרגיל הרגיל הופך לשירה צליל אחר צליל
+const SING_TOGGLE_TYPES = ['intervals', 'chords', 'scales', 'modes'];
+function singToggleOn() {
+  const sel = document.getElementById('singModeSelect');
+  return !!sel && sel.value === 'sing' && isEarMode() && SING_TOGGLE_TYPES.includes(document.getElementById('exType').value);
+}
+
+// ex0: תרגיל רגיל. שומעים את הצליל התחתון ושרים את השאר, מלמטה למעלה (כל אוקטבה נחשבת)
+function singFromExercise(ex0) {
+  const sorted = ex0.notes.slice().sort((a, b) => a.midiNum - b.midiNum);
+  const given = sorted[0];
+  const seen = new Set();
+  let targets = sorted.filter(n => !seen.has(n.midiNum % 12) && seen.add(n.midiNum % 12));
+  const single = ex0.type === 'intervals';
+  if (single) targets = [sorted[1]];
+  const label = getStructureLabel(ex0.struct, ex0.type);
+  const question = single ? `שרים ${ex0.struct.name} מעל הצליל`
+    : ex0.type === 'chords' ? `שרים את האקורד ${label}, צליל אחר צליל, מלמטה למעלה`
+    : `שרים את ${label}, מלמטה למעלה`;
+  const ex = { type: 'sing', clef: 'sol', inversion: 0, optionsPool: [], inversionsPool: [], category: null,
+    given, target: targets[0], targets, full: sorted, struct: ex0.struct, dir: 'up', notes: [given], question,
+    itemLabel: label, answerText: `${label} על ${noteLabel(given)}`,
+    uid: 'sing:' + ex0.type + ':' + given.midiNum + ':' + ex0.struct.id };
+  ex.hints = [{ key: 'all', text: single ? 'מעכשיו: הצליל, ואחריו הצליל שצריך לשיר' : 'מעכשיו: כל הצלילים', play: () => singPlay(ex, sorted) }];
+  ex.playFn = () => singPlay(ex, [given]);
+  return ex;
+}
+
 const PC_NAMES = ['דו', 'דו♯', 'רה', 'מי♭', 'מי', 'פה', 'פה♯', 'סול', 'סול♯', 'לה', 'סי♭', 'סי'];
 const SEMI_INTERVALS = { 1: 'm2', 2: 'M2', 3: 'm3', 4: 'M3', 5: 'P4', 6: 'A4', 7: 'P5', 8: 'm6', 9: 'M6', 10: 'm7', 11: 'M7', 12: 'P8' };
 
@@ -24,7 +52,27 @@ function singNote(lo, hi) {
   return T.note(lo, 0, 'sol');
 }
 
+// סולפז׳: מנגינה קצרה בצעדים על החמשה, בלי סימני היתק
+function singSight() {
+  let line = -2 + Math.floor(Math.random() * 7);
+  const lines = [line];
+  while (lines.length < 4) {
+    const step = pickFrom([-2, -1, 1, 2]);
+    if (line + step < -2 || line + step > 6) continue;
+    line += step;
+    lines.push(line);
+  }
+  const notes = lines.map(l => T.note(l, 0, 'sol'));
+  const ex = { type: 'sing', clef: 'sol', inversion: 0, optionsPool: [], inversionsPool: [], category: 'סולפז׳', sight: true, horizontal: true,
+    given: notes[0], target: notes[0], targets: notes, full: notes, notes, question: 'שרים את התווים לפי הסדר',
+    itemLabel: 'סולפז׳', answerText: notes.map(noteLabel).join(' '), uid: 'sing:sight:' + lines.join(',') };
+  ex.hints = [{ key: 'all', text: 'מעכשיו: כל המנגינה', play: () => singPlay(ex, notes) }];
+  ex.playFn = () => singPlay(ex, [notes[0]]);
+  return ex;
+}
+
 function singExercise(cfg) {
+  if (cfg && cfg.sight) return singSight();
   const stage = (cfg && cfg.stage) || Number(document.getElementById('singStageSelect').value);
   const st = SING_STAGES[stage] || SING_STAGES[1];
   const ex = { type: 'sing', clef: 'sol', inversion: 0, optionsPool: [], inversionsPool: [], category: cfg ? cfg.label : null };
@@ -70,7 +118,7 @@ function singPlay(ex, notes) {
 
 // ---------- המיקרופון ----------
 const sing = { stream: null, ctx: null, analyser: null, buf: null, timer: null, ex: null, tracker: null,
-  muteUntil: 0, lastVoice: 0, noisySince: null, starting: false };
+  idx: 0, muteUntil: 0, lastVoice: 0, noisySince: null, starting: false };
 
 function singActive() { return !!sing.timer || sing.starting; }
 
@@ -132,6 +180,7 @@ function singTick() {
   if (!ex || ex.type !== 'sing' || document.getElementById('practiceArea').style.display === 'none') { stopSinging(); return; }
   if (sing.ex !== ex) {
     sing.ex = ex;
+    sing.idx = 0;
     sing.tracker = SingCore.tracker(ex.target.midiNum);
     singRender();
   }
@@ -162,7 +211,15 @@ function singHint(cents, freq) {
 
 function singRight() {
   const ex = currentExercise;
-  ex.notes = ex.given === ex.target ? [ex.target] : [ex.given, ex.target];
+  if (ex.targets && sing.idx < ex.targets.length - 1) {
+    sing.idx++;
+    sing.tracker = SingCore.tracker(ex.targets[sing.idx].midiNum);
+    singQuestion(ex);
+    singStatus('נכון. ממשיכים');
+    return;
+  }
+  ex.horizontal = !!(ex.full && ex.full.length > 1);
+  ex.notes = ex.full || (ex.given === ex.target ? [ex.target] : [ex.given, ex.target]);
   renderStaff(ex);
   currentScore += 1;
   updateTopbarProgress();
@@ -177,7 +234,7 @@ function singRight() {
 function singWrong(semis, freq) {
   const ex = currentExercise;
   let text;
-  if (ex.struct) {
+  if (ex.struct && !(ex.targets && ex.targets.length > 1)) {
     const sign = ex.dir === 'up' ? 1 : -1;
     const sung = ((ex.struct.semitones[1] + sign * semis) % 12 + 12) % 12 || 12;
     // אוקטבה ופרימה נשמעות כאן אותו דבר: זה הצליל ששמעו
@@ -226,9 +283,14 @@ function singRender() {
   if (!on) singStatus('');
 }
 
+function singQuestion(ex) {
+  const n = ex.targets ? ex.targets.length : 1;
+  document.getElementById('singQuestion').textContent = ex.question + (n > 1 ? ` (${(sing.ex === ex ? sing.idx : 0) + 1}/${n})` : '');
+}
+
 function setupSingUI() {
   const ex = currentExercise;
-  document.getElementById('singQuestion').textContent = ex.question;
+  singQuestion(ex);
   if (sing.ex !== ex) singStatus(singActive() ? 'מקשיבים…' : '');
   singRender();
 }

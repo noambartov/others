@@ -127,6 +127,7 @@ function onExerciseTypeChange() {
   document.getElementById('toneStageGroup').style.display = type === 'degrees' ? 'flex' : 'none';
   document.getElementById('melodyStageGroup').style.display = type === 'melody' ? 'flex' : 'none';
   document.getElementById('singStageGroup').style.display = type === 'sing' ? 'flex' : 'none';
+  document.getElementById('singModeGroup').style.display = SING_TOGGLE_TYPES.includes(type) ? 'flex' : 'none';
   document.getElementById('writeWhatGroup').style.display = type === 'write' ? 'flex' : 'none';
   if (type === 'progressions') {
     invGroup.style.display = 'none';
@@ -242,6 +243,7 @@ function buildShareParams() {
   if (type === 'degrees' && !isReadMode()) params.set('tlv', document.getElementById('toneStageSelect').value);
   if (type === 'melody') params.set('mlv', document.getElementById('melodyStageSelect').value);
   if (type === 'sing') params.set('slv', document.getElementById('singStageSelect').value);
+  if (SING_TOGGLE_TYPES.includes(type) && singToggleOn()) params.set('sm', 'sing');
   if (type === 'write') params.set('what', document.getElementById('writeWhatSelect').value);
   if (type === 'progressions') {
     params.set('stage', document.getElementById('progStageSelect').value);
@@ -335,7 +337,7 @@ function applySharedSettings() {
   document.getElementById('exType').value = type;
   if (params.has('fmt')) setSettingValue('intervalFormatSelect', params.get('fmt'));
   onExerciseTypeChange();
-  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect', 'tlv:toneStageSelect', 'mlv:melodyStageSelect', 'slv:singStageSelect', 'what:writeWhatSelect'].forEach(pair => {
+  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect', 'tlv:toneStageSelect', 'mlv:melodyStageSelect', 'slv:singStageSelect', 'sm:singModeSelect', 'what:writeWhatSelect'].forEach(pair => {
     const [key, id] = pair.split(':');
     if (params.has(key)) setSettingValue(id, params.get(key));
   });
