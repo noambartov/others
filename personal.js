@@ -80,9 +80,74 @@ function showRoute() {
     <p class="sub">${done} מתוך ${steps.length} רמות הושלמו. רמה עוברת מ-85% (בקצב מ-${RHYTHM_PASS}%).</p>
     <div class="actions">
       ${next ? `<button class="primary" onclick="startStep('${next.code}')">המשך: ${next.name}</button>` : ''}
+      <button onclick="toggleShare()">שליחה למורה</button>
       <button onclick="showRoutePicker()">מסלול אחר</button>
     </div>
+    <div class="share" id="share" hidden>
+      <p class="sub">הקישור מראה למורה מה עברת ובאיזה ציון. הוא לא מתעדכן לבד, אז שולחים קישור חדש כשרוצים לעדכן.</p>
+      <input id="studentName" class="route-url" placeholder="השם שלך" maxlength="40" oninput="updateShareUrl()">
+      <input id="shareUrl" class="route-url" readonly dir="ltr" aria-label="קישור התקדמות" onfocus="this.select()">
+      <div class="actions"><button class="primary" onclick="sendProgress(this)">שליחת הקישור</button></div>
+    </div>
     ${next ? '' : '<p class="sub">מצוין. סיימת את כל המסלול.</p>'}
+    <div class="level-list">${items}</div>`);
+}
+
+// ---------- קישור התקדמות: המתרגל שולח למורה תמונת מצב. הכול בקישור, בלי שרת ----------
+const NAME_KEY = 'mt_student_name';
+const escapeHtml = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function progressUrl() {
+  const steps = routeSteps(activeRoute);
+  const name = document.getElementById('studentName').value.trim();
+  const q = 'route=' + activeRoute.id + '&steps=' + steps.map(s => s.code).join('.')
+    + '&p=' + steps.map(s => s.best === null ? '-' : s.best).join('.')
+    + '&d=' + new Date().toISOString().slice(0, 10)
+    + (name ? '&n=' + encodeURIComponent(name) : '');
+  return new URL('personal.html?' + q, location.href).href;
+}
+
+function updateShareUrl() {
+  const name = document.getElementById('studentName').value.trim();
+  try { localStorage.setItem(NAME_KEY, name); } catch (e) {}
+  document.getElementById('shareUrl').value = progressUrl();
+}
+
+function toggleShare() {
+  const box = document.getElementById('share');
+  box.hidden = !box.hidden;
+  if (box.hidden) return;
+  try { document.getElementById('studentName').value = localStorage.getItem(NAME_KEY) || ''; } catch (e) {}
+  updateShareUrl();
+}
+
+// בטלפון: חלון השיתוף של המכשיר (וואטסאפ, מייל). במחשב: העתקה
+function sendProgress(btn) {
+  const url = progressUrl();
+  if (navigator.share) {
+    navigator.share({ title: 'ההתקדמות שלי במסלול ' + activeRoute.name, url }).catch(() => {});
+    return;
+  }
+  const input = document.getElementById('shareUrl');
+  const done = () => { btn.textContent = 'הקישור הועתק'; setTimeout(() => { btn.textContent = 'שליחת הקישור'; }, 2000); };
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(done, () => input.select());
+  else input.select();
+}
+
+// המורה פותח קישור התקדמות: רק תצוגה. לא נשמר כמסלול במכשיר של המורה
+function showProgressReport(route, q) {
+  const scores = (q.get('p') || '').split('.');
+  const score = code => scores[route.steps.indexOf(code)];
+  const steps = routeSteps(route).map(s => Object.assign(s, { best: /^\d{1,3}$/.test(score(s.code)) ? Math.min(100, +score(s.code)) : null }));
+  const done = steps.filter(passed).length;
+  const name = (q.get('n') || '').slice(0, 40);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(q.get('d')) ? q.get('d').split('-').reverse().join('.') : '';
+  const items = steps.map(s => `<div class="level-item${passed(s) ? ' done' : ''}">
+      <div><div class="lv-name">${s.name}</div><div class="lv-desc">${s.desc}</div></div>
+      <div class="lv-best">${passed(s) ? '✓ ' : ''}${s.best === null ? 'עוד לא' : s.best + '%'}</div>
+    </div>`).join('');
+  render(`${backTo('showHome')}<h1>${name ? 'ההתקדמות של ' + escapeHtml(name) : 'התקדמות במסלול'}</h1>
+    <p class="sub">${route.name}${date ? ' · נשלח ב-' + date : ''}. ${done} מתוך ${steps.length} רמות הושלמו (השיא בכל רמה).</p>
     <div class="level-list">${items}</div>`);
 }
 
@@ -135,8 +200,13 @@ function showTeacher() {
 }
 
 // ---------- התחלה ----------
+const params = new URLSearchParams(location.search);
 activeRoute = Routes.fromQuery(location.search);
-if (activeRoute) {
+if (activeRoute && params.has('p')) {
+  const report = activeRoute;
+  activeRoute = null;
+  showProgressReport(report, params);
+} else if (activeRoute) {
   Routes.save(activeRoute);
   showRoute();
 } else {
