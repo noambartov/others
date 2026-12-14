@@ -162,12 +162,14 @@ for (const vp of Object.keys(VIEWPORTS)) {
     test('melodic dictation: first note given, a wrong note is marked and fixed from there, help writes the next note', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' });
       await page.locator('#exTypeRow button[data-type="melody"]').click();
-      for (const stage of ['1', '2', '3']) {
+      for (const stage of ['1', '2', '3', '4', '5', '6', '7']) {
         await page.evaluate(v => { setSettingValue('melodyStageSelect', v); goToNextExercise(); }, stage);
         const ex = await page.evaluate(() => ({ degs: currentExercise.degs, choices: currentExercise.choices, minor: currentExercise.tkey.mode === 'minor' }));
-        assert.ok(ex.degs.length >= 3 && ex.degs.length <= 6, 'length');
+        assert.ok(ex.degs.length >= 3 && ex.degs.length <= 8, 'length');
         assert.ok(ex.degs.every(d => ex.choices.includes(d)), 'every note has a button');
-        assert.ok(ex.degs.every((d, i) => !i || Math.abs(d - ex.degs[i - 1]) <= 4 && d !== ex.degs[i - 1]), 'steps and small leaps');
+        assert.ok(ex.degs.every((d, i) => !i || Math.abs(d - ex.degs[i - 1]) <= 7 && d !== ex.degs[i - 1]), 'steps and small leaps');
+        if (stage === '5') assert.ok(ex.degs.every(d => [0, 2, 4, 7].includes(d)), 'stage 5: triad notes only');
+        if (stage === '7') assert.ok(ex.degs.filter(d => d % 1).length >= 2 && ex.degs.every((d, i) => !i || Math.abs(ex.choices.indexOf(d) - ex.choices.indexOf(ex.degs[i - 1])) === 1), 'stage 7: chromatic, one semitone at a time');
         if (stage === '1') assert.ok(ex.degs.every((d, i) => !i || Math.abs(d - ex.degs[i - 1]) === 1), 'stage 1: steps only');
         assert.strictEqual(await page.locator('#staffSvg path').count() >= 2, true, 'clef and the first note are drawn');
         await answerCorrectly(page);

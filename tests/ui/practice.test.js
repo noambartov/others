@@ -124,7 +124,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('.level-filter button[data-type="melody"]').click();
       const names = await page.locator('#trainingPanel .lv-name').allTextContents();
       assert.ok(names.length > 0 && names.length < all, 'fewer levels');
-      assert.ok(names.every(n => /מנגינה/.test(n)), 'only dictation stages');
+      assert.ok(names.every(n => /מנגינה|הכתבה/.test(n)), 'only dictation stages');
       await page.evaluate(() => setAppMode('ear'));
       await page.evaluate(() => setAppMode('train'));
       assert.match(await page.locator('.level-filter button.active').textContent(), /הכתבה/);

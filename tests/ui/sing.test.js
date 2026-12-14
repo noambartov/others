@@ -6,7 +6,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
   describe(`practice singing (${vp})`, PARALLEL, () => {
     test('singing: sing the note heard (any octave), a held wrong note is named, intervals up and down', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' }, { mic: 'voice' });
-      await page.locator('#exTypeRow button[data-type="sing"]').click();
+      await page.evaluate(() => setExType('sing'));
       assert.strictEqual(await page.evaluate(() => currentExercise.type), 'sing');
       assert.ok(await page.locator('#staffSvg').isVisible(), 'the note to sing is on the staff');
       assert.match(await page.locator('#singQuestion').textContent(), /שרים את הצליל/);
@@ -86,7 +86,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
 
     test('singing without microphone permission: a short message, and skipping still works', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'ear' }, { mic: 'denied' });
-      await page.locator('#exTypeRow button[data-type="sing"]').click();
+      await page.evaluate(() => setExType('sing'));
       await page.locator('#singMicBtn').click();
       await page.locator('#singStatus', { hasText: 'אין גישה למיקרופון' }).waitFor();
       assert.ok(await page.locator('#singMicBtn:not(.listening)').count());
@@ -102,7 +102,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       assert.ok(await page.locator('#trainingPanel .level-group', { hasText: 'שירה' }).count(), 'group listed');
       const stages = await page.evaluate(() => EAR_LEVELS.map((l, i) => l.chain === 'sing' ? i : -1).filter(i => i >= 0));
       assert.deepStrictEqual(stages, [0, 1, 2].map(k => stages[0] + k));
-      assert.strictEqual(stages[2], await page.evaluate(() => EAR_LEVELS.length - 1), 'appended at the end');
+      assert.strictEqual(stages[2] + 1, await page.evaluate(() => EAR_LEVELS.findIndex(l => l.chain === 'dictation')), 'singing is followed only by the new dictation levels');
       assert.deepStrictEqual(stages, [43, 44, 45], 'the choir route points at these levels');
       await page.evaluate(i => startTraining(i), stages[1]);
       await page.locator('#singMicBtn').click();

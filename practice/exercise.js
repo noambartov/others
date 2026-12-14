@@ -162,6 +162,34 @@ function exerciseKey(ex) {
   return ex.clef + ':' + (ex.struct ? ex.struct.name : '') + ':' + ex.inversion + ':' + ex.notes.map(n => n.absLine + '/' + n.acc).join(',');
 }
 
+// הפרמטרים של תרגיל להשוואה בין תרגילים עוקבים: מבנה, היפוך, מפתח, צליל שורש, כיוון ושלב
+function exerciseParams(ex) {
+  if (ex.prog) return [progressionKey(ex), ex.prog.key, ex.clef];
+  const n = ex.notes && ex.notes[0];
+  const pitch = n ? (n.midiNum !== undefined ? n.midiNum % 12 : n.absLine + '/' + n.acc) : null;
+  const last = ex.notes && ex.notes.length > 1 ? ex.notes[ex.notes.length - 1] : null;
+  const dir = last && n && last.midiNum !== undefined ? Math.sign(last.midiNum - n.midiNum) : null;
+  return [ex.struct ? ex.struct.name : ex.uid || ex.category, ex.inversion, ex.clef, pitch, dir, ex.keySig ? ex.keySig.name : null];
+}
+
+// בין תרגילים עוקבים משתדלים שיותר מפרמטר אחד ישתנה (מבנה, שורש, היפוך, כיוון); אם אין מספיק שונות במאגר, לוקחים את השונה ביותר
+function generateVaried(cfg, prev, prevKey) {
+  let best = null, bestScore = -1;
+  const want = 2;
+  for (let i = 0; i < 20; i++) {
+    const cand = generateExercise(cfg);
+    if (!cand) return cand;
+    if (prevKey && exerciseKey(cand) === prevKey) continue;
+    if (!prev) return cand;
+    const a = exerciseParams(prev), b = exerciseParams(cand);
+    let score = 0;
+    for (let k = 0; k < a.length; k++) if (a[k] !== b[k]) score++;
+    if (score >= want) return cand;
+    if (score > bestScore) { best = cand; bestScore = score; }
+  }
+  return best || generateExercise(cfg);
+}
+
 function startPractice() {
   if (prevSaved) closePreviousExercise();
   // שורת הפתיחה של שלב מוצגת רק בתרגיל הראשון שלו
@@ -171,8 +199,7 @@ function startPractice() {
   const cfg = training ? training.plan[training.index] : null;
   // בתרגול היומי כל תרגיל קובע לעצמו אם הוא בקריאה (חמשה) או בשמיעה
   if (cfg && cfg.display) document.getElementById('displayMode').value = cfg.display;
-  let next = generateExercise(cfg);
-  for (let i = 0; next && prevKey && exerciseKey(next) === prevKey && i < 20; i++) next = generateExercise(cfg);
+  const next = generateVaried(cfg, currentExercise, prevKey);
   if (next && currentExercise && currentExercise !== next) {
     previousExercise = currentExercise;
     previousExercise.display = previousExercise.display || document.getElementById('displayMode').value;

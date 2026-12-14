@@ -8,8 +8,14 @@ const DEGREE_TERMS = ['טוניקה', 'סופרטוניקה', 'מדיאנטה', 
 const MELODY_STAGES = [null,
   { len: [3, 4], lo: 0, hi: 4, leaps: false, modes: ['major'], item: 'מנגינה בצעדים' },
   { len: [4, 5], lo: 0, hi: 7, leaps: true, modes: ['major'], item: 'מנגינה עם קפיצות' },
-  { len: [5, 6], lo: -1, hi: 7, leaps: true, modes: ['major', 'minor'] }
+  { len: [5, 6], lo: -1, hi: 7, leaps: true, modes: ['major', 'minor'] },
+  { len: [7, 8], lo: -1, hi: 7, leaps: true, modes: ['major', 'minor'], item: 'מנגינה ארוכה' },
+  { len: [5, 7], lo: 0, hi: 7, arp: true, modes: ['major', 'minor'], item: 'מנגינת ארפז׳' },
+  { len: [5, 7], lo: -1, hi: 7, leaps: true, anyLeaps: true, modes: ['major', 'minor'], item: 'מנגינה עם קפיצות בסולם' },
+  { len: [5, 6], lo: 0, hi: 7, chrom: true, modes: ['major'], item: 'מנגינה כרומטית' }
 ];
+// הכתבה כרומטית: צלילי הסולם ובין הדרגות גם הצליל המוגבה (d + 0.5), כל צעד הוא חצי טון
+const CHROM_STEPS = [0, 0.5, 1, 1.5, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6, 7];
 const TONE_STAGES = [null,
   { degs: [0, 2, 4], modes: ['major'] },
   { degs: [0, 1, 2, 3, 4, 5, 6], modes: ['major'] },
@@ -31,9 +37,10 @@ function tonalKey(modes) {
 
 // הצליל בדרגה d: 0 טוניקה, 7 אוקטבה, -1 הצליל המוביל מתחת. במינור הצליל המוביל מוגבה (כמו בדומיננטה של הקדנצה)
 function degreeNote(k, d) {
-  let acc = k.keyAcc[mod7(k.tonic + d)];
-  if (k.mode === 'minor' && mod7(d) === 6) acc += 1;
-  return T.note(k.line + d, acc, 'sol');
+  const base = Math.floor(d);
+  let acc = k.keyAcc[mod7(k.tonic + base)] + (d > base ? 1 : 0);
+  if (k.mode === 'minor' && mod7(base) === 6) acc += 1;
+  return T.note(k.line + base, acc, 'sol');
 }
 
 function degreeName(k, d) {
@@ -64,13 +71,17 @@ function playTonal(ex, notes, opts = {}) {
 
 // ---------- הכתבה מלודית ----------
 function melodyDegrees(st, mode) {
+  if (st.chrom) return chromaticDegrees(st);
   for (let tries = 0; tries < 300; tries++) {
     const len = st.len[0] + Math.floor(Math.random() * (st.len[1] - st.len[0] + 1));
-    const seq = [st.leaps ? pickFrom([0, 0, 2, 4]) : 0];
+    const seq = [st.leaps || st.arp ? pickFrom([0, 0, 2, 4]) : 0];
     while (seq.length < len) {
       const cur = seq[seq.length - 1];
-      const moves = [cur - 1, cur + 1];
-      if (st.leaps && TRIAD_DEGREES.includes(cur)) {
+      // ארפז׳: רק צלילי המשולש. קפיצות בסולם: קפיצה לכל דרגה, עד סקסטה
+      const moves = st.arp ? TRIAD_DEGREES.filter(x => x !== cur) : [cur - 1, cur + 1];
+      if (st.anyLeaps) {
+        for (let x = cur - 5; x <= cur + 5; x++) if (Math.abs(x - cur) >= 2) moves.push(x);
+      } else if (st.leaps && TRIAD_DEGREES.includes(cur)) {
         TRIAD_DEGREES.filter(x => Math.abs(x - cur) >= 2 && Math.abs(x - cur) <= 4).forEach(x => moves.push(x));
       }
       // במינור בלי סקונדה מוגדלת (בין הדרגה השישית לצליל המוביל המוגבה)
@@ -78,21 +89,41 @@ function melodyDegrees(st, mode) {
       seq.push(pickFrom(ok));
     }
     const end = seq[seq.length - 1];
-    if (!(st.leaps ? TRIAD_DEGREES.includes(end) : end === 0)) continue;
+    if (!(st.leaps || st.arp ? TRIAD_DEGREES.includes(end) : end === 0)) continue;
     if (st.leaps && !seq.some((x, i) => i && Math.abs(x - seq[i - 1]) > 1)) continue;
+    // קפיצות בסולם: לפחות קפיצה אחת שנוחתת על צליל שאינו במשולש
+    if (st.anyLeaps && !seq.some((x, i) => i && Math.abs(x - seq[i - 1]) > 1 && !TRIAD_DEGREES.includes(x))) continue;
     return seq;
   }
   return [0, 1, 2, 1, 0].slice(0, st.len[0]);
 }
 
+function chromaticDegrees(st) {
+  for (let tries = 0; tries < 300; tries++) {
+    const len = st.len[0] + Math.floor(Math.random() * (st.len[1] - st.len[0] + 1));
+    let i = CHROM_STEPS.indexOf(pickFrom([0, 4, 7]));
+    const seq = [CHROM_STEPS[i]];
+    while (seq.length < len) {
+      i = pickFrom([i - 1, i + 1].filter(j => j >= 0 && j < CHROM_STEPS.length));
+      seq.push(CHROM_STEPS[i]);
+    }
+    if (!TRIAD_DEGREES.includes(seq[seq.length - 1])) continue;
+    // חייבים לפחות שני צלילים כרומטיים
+    if (seq.filter(d => d % 1).length < 2) continue;
+    return seq;
+  }
+  return [0, 0.5, 1, 1.5, 2];
+}
+
 function melodyExercise(cfg) {
   const stage = (cfg && cfg.stage) || Number(document.getElementById('melodyStageSelect').value);
   const st = MELODY_STAGES[stage] || MELODY_STAGES[1];
-  const k = tonalKey(st.modes);
-  const degs = melodyDegrees(st, k.mode);
+  let k = tonalKey(st.modes), degs = melodyDegrees(st, k.mode);
+  // כרומטי: בלי סולמות שבהם צליל מוגבה הופך לדיאז כפול
+  for (let tries = 0; st.chrom && tries < 50 && degs.some(d => Math.abs(degreeNote(k, d).acc) > 1); tries++) { k = tonalKey(st.modes); }
   const ex = {
     type: 'melody', clef: 'sol', tkey: k, degKey: k.key, keyAcc: k.keyAcc, degs, entered: [degs[0]], wrongAt: null,
-    choices: Array.from({ length: st.hi - st.lo + 1 }, (_, i) => st.lo + i),
+    choices: st.chrom ? CHROM_STEPS.slice() : st.arp ? TRIAD_DEGREES.slice() : Array.from({ length: st.hi - st.lo + 1 }, (_, i) => st.lo + i),
     cadence: cadenceVoices(k), uid: 'mel:' + k.name + ':' + degs.join(','),
     itemLabel: st.item || (k.mode === 'major' ? 'מנגינה במז׳ור' : 'מנגינה במינור'),
     answerText: k.name + ': ' + degs.map(d => degreeName(k, d)).join(' '),

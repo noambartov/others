@@ -58,7 +58,7 @@ const EAR_LEVELS = [
     { label: 'ספטאקורדים', type: 'septachords', ids: T.CATALOG.septachords.map(x => x.id), inversions: [0, 1, 2, 3], play: 'random' },
     { label: 'מודוסים', type: 'modes', ids: T.CATALOG.modes.map(x => x.id) }
   ]}
-].concat(progressionLevels()).concat(compareLevels()).concat(tonalLevels()).concat(singLevels());
+].concat(progressionLevels()).concat(compareLevels()).concat(tonalLevels()).concat(singLevels()).concat(dictationLevels());
 
 // שירה עם המיקרופון: צליל, ואז מרווחים. בסוף הרשימה, כדי שההיסטוריה לא תזוז
 function singLevels() {
@@ -70,6 +70,20 @@ function singLevels() {
       tip: 'שומעים צליל ושרים את המרווח שמעליו' },
     { name: 'שירה 3', desc: 'כל המרווחים, עולים ויורדים', cats: [s(3)] }
   ].map(l => Object.assign(l, { group: 'שירה', chain: 'sing' }));
+}
+
+// הכתבה מלודית מתקדמת: עוד צלילים, ארפז׳, קפיצות בסולם והכתבה כרומטית. בסוף הרשימה, כדי שההיסטוריה לא תזוז
+function dictationLevels() {
+  const mel = stage => ({ label: 'הכתבה', type: 'melody', stage });
+  return [
+    { name: 'הכתבה 1', desc: 'מנגינות ארוכות, שבעה עד שמונה צלילים', cats: [mel(4)],
+      tip: 'הצליל הראשון כתוב. אפשר לבקש שוב לשמוע לאט, ולכתוב צליל אחר צליל' },
+    { name: 'הכתבה 2', desc: 'ארפז׳: קפיצות בתוך המשולש', cats: [mel(5)],
+      tip: 'הכפתורים הם צלילי המשולש בלבד: הטוניקה, המדיאנטה והדומיננטה' },
+    { name: 'הכתבה 3', desc: 'קפיצות לכל דרגה בסולם', cats: [mel(6)] },
+    { name: 'הכתבה 4', desc: 'הכתבה כרומטית במז׳ור', cats: [mel(7)],
+      tip: 'בין הדרגות יש גם צלילים מוגבהים, וכל צעד הוא חצי טון' }
+  ].map(l => Object.assign(l, { group: 'הכתבה מלודית', chain: 'dictation' }));
 }
 
 // שמיעה בתוך סולם: דרגות והכתבה מלודית לסירוגין, מהקל לקשה. נשמרות בסוף הרשימה כדי שההיסטוריה לא תזוז
