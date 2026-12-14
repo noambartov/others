@@ -63,7 +63,7 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await page.locator('#singMicBtn').click();
       await page.locator('#singMicBtn.listening').waitFor();
       for (let i = 0; i < targets.length; i++) {
-        await page.evaluate(m => __voice(m), targets[i] + 12);
+        await page.evaluate(m => __voice(m), targets[i] > 66 ? targets[i] - 12 : targets[i] + 12); // תוך טווח הזיהוי (עד כ-1100Hz)
         if (i < targets.length - 1) await page.waitForFunction(n => document.getElementById('singQuestion').textContent.includes(`${n}/`), i + 2, { timeout: 15000 });
       }
       await page.waitForFunction(() => exerciseSolved && currentExercise === window.__singing, null, { timeout: 15000 });
