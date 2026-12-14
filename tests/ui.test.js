@@ -132,6 +132,35 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('worksheets: every ready-made sheet builds its staves and answers', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
+      const cards = page.locator('.preset-card');
+      const n = await cards.count();
+      assert.ok(n >= 6, 'there are ready-made sheets');
+      for (let i = 0; i < n; i++) {
+        await cards.nth(i).click();
+        const r = await page.evaluate(i => ({
+          rows: document.querySelectorAll('.row-control').length,
+          collapsed: document.querySelectorAll('.row-control.collapsed').length,
+          staves: document.getElementById('stavesContainer').children.length,
+          answers: document.getElementById('answersStavesContainer').children.length,
+          expected: PRESETS[i].rows.length,
+          title: document.querySelector('#worksheet-a4 .sheet-title').textContent === PRESETS[i].name
+        }), i);
+        assert.deepStrictEqual(r, { rows: r.expected, collapsed: r.expected, staves: r.expected, answers: r.expected, expected: r.expected, title: true });
+      }
+      // דף מוכן נשאר עריך: הסולמות במפתח סול ופה עד 4 היתקים
+      await cards.nth(4).click();
+      const scales = await page.evaluate(() => [...document.querySelectorAll('[id^="scales_"] input:checked')].map(c => c.value));
+      assert.deepStrictEqual(scales, ['מז׳ור', 'מינור טבעי', 'מז׳ור', 'מינור טבעי', 'מינור הרמוני', 'מינור מלודי']);
+      await page.locator('.row-sum').first().click();
+      await page.locator('.row-control:not(.collapsed) .seg button', { hasText: 'כתיבה' }).click();
+      await page.locator('.btn-generate').click();
+      assert.match(await page.locator('#stavesContainer .exercise-title').first().innerText(), /כתוב/);
+      noErrors(errors);
+      await close();
+    });
+
     test('calculator: every tab calculates', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_algorythm.html');
       const tabs = page.locator('.tab-btn');
