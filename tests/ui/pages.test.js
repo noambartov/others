@@ -1,0 +1,137 @@
+// דפי האתר נטענים, במחשב ובטלפון
+// הרצה: node --test tests/ui/pages.test.js
+const { test, describe, assert, fs, PARALLEL, VIEWPORTS, openPage, noErrors } = require('./helpers');
+
+// ---------- דפי האתר נטענים ----------
+for (const vp of Object.keys(VIEWPORTS)) {
+  describe(`pages load (${vp})`, PARALLEL, () => {
+    test('home page links to every section', async () => {
+      const { page, errors, close } = await openPage(vp, 'index.html');
+      for (const href of ['music_theory_exercise_tool.html', 'music_theory_worksheets_generator.html', 'rhythm_practice.html', 'personal.html']) {
+        assert.ok(await page.locator(`a[href*="${href}"]`).count() > 0, 'missing link to ' + href);
+      }
+      noErrors(errors);
+      await close();
+    });
+
+    test('five quick taps on the footer mark this device as the owner, and five more undo it', async () => {
+      for (const file of ['index.html', 'music_theory_exercise_tool.html', 'rhythm_practice.html']) {
+        const { page, errors, close } = await openPage(vp, file);
+        const footer = page.locator('footer');
+        const owner = () => page.evaluate(() => localStorage.getItem('visit-counter-owner'));
+        // הקשה על הקישור לא נספרת
+        await page.evaluate(() => document.querySelector('footer a').addEventListener('click', e => e.preventDefault()));
+        for (let i = 0; i < 5; i++) await footer.locator('a').click();
+        assert.strictEqual(await owner(), null, file + ': taps on the link do not count');
+        for (let i = 0; i < 4; i++) await footer.click({ position: { x: 3, y: 3 } });
+        assert.strictEqual(await owner(), null, file + ': four taps are not enough');
+        await footer.click({ position: { x: 3, y: 3 } });
+        assert.strictEqual(await owner(), '1', file + ': marked');
+        await page.locator('.owner-note', { hasText: 'סומן כשלך' }).waitFor();
+        for (let i = 0; i < 5; i++) await footer.click({ position: { x: 3, y: 3 } });
+        assert.strictEqual(await owner(), null, file + ': unmarked');
+        await page.locator('.owner-note', { hasText: 'הסימון בוטל' }).waitFor();
+        noErrors(errors);
+        await close();
+      }
+    });
+
+    test('worksheets: generate a sheet and the answers page', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
+      await page.locator('.btn-generate').click();
+      await page.waitForFunction(() => document.getElementById('stavesContainer').children.length > 0
+        && document.getElementById('answersStavesContainer').children.length > 0);
+      await page.locator('.btn-answers').click();
+      const download = page.waitForEvent('download', { timeout: 30000 });
+      await page.locator('.btn-pdf').click();
+      const file = await (await download).path();
+      assert.ok(fs.readFileSync(file).subarray(0, 5).toString() === '%PDF-', 'a PDF was downloaded');
+      noErrors(errors);
+      await close();
+    });
+
+    test('worksheets: every ready-made sheet builds its staves and answers', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
+      const cards = page.locator('.preset-card');
+      const n = await page.evaluate(() => PRESETS.length);
+      assert.ok(n >= 6, 'there are ready-made sheets');
+      for (let i = 0; i < n; i++) {
+        await cards.nth(i).click();
+        const r = await page.evaluate(i => ({
+          rows: document.querySelectorAll('.row-control').length,
+          collapsed: document.querySelectorAll('.row-control.collapsed').length,
+          staves: document.getElementById('stavesContainer').children.length,
+          answers: document.getElementById('answersStavesContainer').children.length,
+          expected: PRESETS[i].rows.length,
+          title: document.querySelector('#worksheet-a4 .sheet-title').textContent === PRESETS[i].name
+        }), i);
+        assert.deepStrictEqual(r, { rows: r.expected, collapsed: r.expected, staves: r.expected, answers: r.expected, expected: r.expected, title: true });
+      }
+      // דף מוכן נשאר עריך: הסולמות במפתח סול ופה עד 4 היתקים
+      await cards.nth(4).click();
+      const scales = await page.evaluate(() => [...document.querySelectorAll('[id^="scales_"] input:checked')].map(c => c.value));
+      assert.deepStrictEqual(scales, ['מז׳ור', 'מינור טבעי', 'מז׳ור', 'מינור טבעי', 'מינור הרמוני', 'מינור מלודי']);
+      await page.locator('.row-sum').first().click();
+      await page.locator('.row-control:not(.collapsed) .seg button', { hasText: 'כתיבה' }).click();
+      await page.locator('.btn-generate').click();
+      assert.match(await page.locator('#stavesContainer .exercise-title').first().innerText(), /כתוב/);
+      noErrors(errors);
+      await close();
+    });
+
+    test('worksheets: a sheet from my mistakes, and 3 versions for a class', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
+      const mine = page.locator('.preset-card.mine');
+      assert.ok(await mine.isDisabled(), 'no practice yet, so no sheet from mistakes');
+      // טעויות מהתרגול: טרצה קטנה (קריאה), מינור (שמיעה), וכתיבת סולם מינור הרמוני. קווינטה זכה תוקנה שלוש פעמים ברצף
+      await page.evaluate(() => {
+        const hist = [
+          { k: 'read:intervals', i: 'טרצה קטנה', ok: false, c: 'טרצה גדולה' },
+          { k: 'ear:chords', i: 'מינור', ok: false },
+          { k: 'read:write', i: 'סולמות: מינור הרמוני', ok: false },
+          { k: 'read:intervals', i: 'קווינטה זכה', ok: false },
+          ...[1, 2, 3].map(() => ({ k: 'read:intervals', i: 'קווינטה זכה', ok: true })),
+          { k: 'rhythm:tap', i: 'משהו', ok: false }
+        ];
+        localStorage.setItem('mt_rewards', JSON.stringify({ hist }));
+        renderPresets();
+      });
+      assert.match(await mine.innerText(), /3 דברים/);
+      await mine.click();
+      const r = await page.evaluate(() => ({
+        rows: [...document.querySelectorAll('.row-control')].map(row => {
+          const id = row.id.split('_')[1];
+          const type = document.getElementById('type_' + id).value;
+          return type + ':' + document.getElementById('skill_' + id).value + ':' +
+            [...document.querySelectorAll(`#${type}_${id} input:checked`)].map(c => c.value).join('+');
+        }),
+        staves: document.getElementById('stavesContainer').children.length
+      }));
+      assert.deepStrictEqual(r.rows, ['intervals:id:טרצה קטנה', 'intervals:write:טרצה קטנה',
+        'chords:id:מינור יסודי+מינור היפוך ראשון+מינור היפוך שני', 'chords:write:מינור יסודי+מינור היפוך ראשון+מינור היפוך שני',
+        'scales:write:מינור הרמוני']);
+      assert.strictEqual(r.staves, 5);
+
+      // 3 גרסאות: שישה עמודים ב-PDF, והדף על המסך חוזר לכותרת הרגילה
+      const download = page.waitForEvent('download', { timeout: 60000 });
+      await page.locator('.btn-versions').click();
+      const file = await (await download).path();
+      const pdf = fs.readFileSync(file).toString('latin1');
+      assert.strictEqual((pdf.match(/\/Type \/Page[^s]/g) || []).length, 6, 'six pages');
+      assert.strictEqual(await page.locator('#sheetEyebrow').innerText(), 'דף תרגול');
+      noErrors(errors);
+      await close();
+    });
+
+    test('calculator: every tab calculates', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_algorythm.html');
+      const tabs = page.locator('.tab-btn');
+      for (let i = 0; i < await tabs.count(); i++) {
+        await tabs.nth(i).click();
+        await page.locator('.calc-btn:visible').first().click();
+      }
+      noErrors(errors);
+      await close();
+    });
+  });
+}
