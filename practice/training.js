@@ -142,7 +142,12 @@ const READ_LEVELS = [
     { label: 'כתיבת ספטאקורדים', type: 'write', clef: 'rand', spec: { what: 'septachords' } },
     { label: 'כתיבת סולמות', type: 'write', clef: 'rand', spec: { what: 'scales' } }
   ]}
-].concat(analysisLevels());
+].concat(analysisLevels()).concat([
+  // מרווחים בלבד, בלי משולשים. נשמרת בסוף הרשימה, ומוצגת אחרי רמה 4
+  { name: 'מרווחים בלבד', desc: 'כל המרווחים, בשני המפתחות', showAfter: 3, cats: [
+    { label: 'מרווחים', type: 'intervals', ids: T.CATALOG.intervals.map(x => x.id), clef: 'rand' }
+  ]}
+]);
 
 // ניתוח הרמוני בתווים: אותם שלבים כמו במהלכים בשמיעה, בשלוש מדרגות. בסוף הרשימה, כדי שההיסטוריה לא תזוז
 function analysisLevels() {
@@ -162,6 +167,8 @@ function historyKey(read = isReadMode()) { return read ? READ_HISTORY_KEY : HIST
 
 let appMode = 'read';
 let training = null;
+// המסלול שממנו הגיעו (קישור מדף ההתאמה האישית), אם יש. בסוף האימון חוזרים אליו
+const pageRoute = window.Routes ? Routes.fromQuery(location.search) : null;
 let firstWrong = null;
 let helpUsed = false; // לרצף התשובות הנכונות: תשובה אחרי עזרה לא נספרת
 
@@ -247,8 +254,15 @@ function showLevelPicker() {
   // שלבי ההשוואה נשמרים בסוף הרשימה (כדי שמספרי הרמות הקיימות לא ישתנו בהיסטוריה), אבל מוצגים ראשונים
   const levels = trainLevels();
   const shown = i => filter === 'all' || levelTypes(levels[i]).includes(filter);
-  const compareFirst = levels.map((lv, i) => i).filter(i => levels[i].pass && shown(i))
-    .concat(levels.map((lv, i) => i).filter(i => !levels[i].pass && shown(i)));
+  // רמה עם showAfter נשמרת בסוף הרשימה אבל מוצגת אחרי הרמה שהיא מציינת
+  const order = [];
+  levels.forEach((lv, i) => {
+    if (lv.showAfter !== undefined) return;
+    order.push(i);
+    levels.forEach((l, j) => { if (l.showAfter === i) order.push(j); });
+  });
+  const compareFirst = order.filter(i => levels[i].pass && shown(i))
+    .concat(order.filter(i => !levels[i].pass && shown(i)));
   const items = compareFirst.map((i, k) => {
     const lv = levels[i];
     const prev = k > 0 ? levels[compareFirst[k - 1]] : null;
@@ -471,6 +485,8 @@ function showTrainingReport(partial = false) {
   const actionsHtml = actions || (partial
     ? `<button class="primary" onclick="resumeTraining()">המשך אימון</button>
       <button onclick="endTraining()">סיום אימון</button>`
+    : pageRoute ? `<button class="${pct >= passAt ? 'primary' : ''}" onclick="location.href='personal.html?${Routes.query(pageRoute)}'">חזרה למסלול</button>
+      <button class="${pct >= passAt ? '' : 'primary'}" onclick="startTraining(${t.level})">שוב ברמה הזו</button>`
     : `${hasNext && pct >= passAt ? `<button class="primary" onclick="startTraining(${t.level + 1})">לרמה הבאה</button>` : ''}
       <button class="${hasNext && pct >= passAt ? '' : 'primary'}" onclick="startTraining(${t.level})">שוב ברמה הזו</button>
       <button onclick="showLevelPicker()">כל הרמות</button>`);
