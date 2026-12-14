@@ -9,6 +9,9 @@ loadSettings();
   if (q === 'train' || q === 'free') mode = q;
   if (new URLSearchParams(location.search).get('ex')) mode = q || 'free';
   setMode(mode, true);
+  // מתוך מסלול של מורה: נכנסים ישר לשלב, ובסוף חוזרים למסלול
+  const step = parseInt(new URLSearchParams(location.search).get('step'), 10);
+  if (mode === 'train' && step >= 1 && step <= R.STEPS.length) startTraining(step - 1);
 })();
 renderSettings();
 updateScore();

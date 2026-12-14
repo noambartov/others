@@ -6,6 +6,8 @@ const TRAIN_HISTORY_KEY = 'mt_rhythm_training_history';
 const PASS_PCT = 80;
 let appMode = 'free';
 let training = null;
+// המסלול שממנו הגיעו (מהקישור של המורה), אם יש
+const route = Routes.fromQuery(location.search);
 
 function loadTrainHistory() {
   try { return JSON.parse(localStorage.getItem(TRAIN_HISTORY_KEY)) || []; } catch (e) { return []; }
@@ -200,9 +202,10 @@ function showTrainingReport() {
     ${byMeter.length > 1 ? `<div class="report-section"><h3>לפי משקל</h3>${byMeter.map(g => statRow(Object.assign({}, g, { key: `<span dir="ltr">${g.key}</span>` }))).join('')}</div>` : ''}
     ${tapHtml ? `<div class="report-section"><h3>הקשה</h3>${tapHtml}</div>` : ''}
     <div class="report-actions">
-      ${hasNext && passed ? `<button class="primary" onclick="startTraining(${t.step + 1})">לשלב הבא</button>` : ''}
-      <button class="${hasNext && passed ? '' : 'primary'}" onclick="startTraining(${t.step})">שוב בשלב הזה</button>
-      <button onclick="showStepPicker()">כל השלבים</button>
+      ${route ? `<button class="${passed ? 'primary' : ''}" onclick="location.href='personal.html?${Routes.query(route)}'">חזרה למסלול</button>`
+        : hasNext && passed ? `<button class="primary" onclick="startTraining(${t.step + 1})">לשלב הבא</button>` : ''}
+      <button class="${(route || hasNext) && passed ? '' : 'primary'}" onclick="startTraining(${t.step})">שוב בשלב הזה</button>
+      ${route ? '' : '<button onclick="showStepPicker()">כל השלבים</button>'}
     </div>`;
   panel.hidden = false;
   window.scrollTo(0, 0);
