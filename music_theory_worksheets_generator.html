@@ -188,6 +188,7 @@
       background: #ffffff; border: 1px solid #e6e6e6; color: #222222; }
     .preset-card:hover { background: #fafafa; }
     .preset-card.active { background: #e6e6e6; border-color: #e6e6e6; }
+    .preset-level { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 8px; }
     .preset-card.mine { grid-column: 1 / -1; }
     .preset-card:disabled { cursor: default; color: var(--muted); background: #ffffff; }
     .preset-card .preset-desc { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
@@ -519,6 +520,7 @@ function updateRowSummary(id) {
   } else {
     rest.push(pickedText([...sub.querySelectorAll('.multi-select-dropdown label')], t === 'scales' ? 'כל הסולמות' : 'כל המרווחים'));
   }
+  if (row.dataset.noAcc) rest.push('בלי היתקים');
   if (t === 'scales') rest.push(`עד ${document.getElementById(`max_acc_${id}`).value} היתקים`);
   const voiceField = document.getElementById(`given_voice_field_${id}`);
   if (voiceField && voiceField.style.display !== 'none') rest.push('צליל נתון ' + optText(document.getElementById(`given_voice_${id}`)));
@@ -858,7 +860,7 @@ function generateSheet() {
               baseLine = Math.floor(Math.random() * 5) - 1; 
             }
 
-            baseAcc = (Math.random() < 0.2) ? (Math.random() < 0.5 ? -1 : 1) : 0; 
+            baseAcc = (!row.dataset.noAcc && Math.random() < 0.2) ? (Math.random() < 0.5 ? -1 : 1) : 0; 
             chordData = buildNotesForStructure(baseLine, baseAcc, chosenStruct, clef, (type === 'chords' || type === 'septachords' || type === 'intervals') ? givenVoice : 'bass');
             
             let maxAbsLine = Math.max(...chordData.notes.map(n => n.absLine));
@@ -1008,44 +1010,95 @@ window.addEventListener('resize', fitSheets);
 // במרווחים ובסולמות: מזהים מ-T.CATALOG. באקורדים: מזהי האקורדים ומספרי ההיפוכים.
 const BASIC_INTERVALS = ['m2', 'M2', 'm3', 'M3', 'P4', 'P5', 'm6', 'M6', 'm7', 'M7', 'P8'];
 const MAIN_SEPTS = ['major7', 'dominant7', 'minor7', 'half_diminished', 'diminished7'];
+const ALL = ['sol', 'fa'];
+const KEYSIG = 'לפי סימני היתק בלבד';
+// ארבע חמשות רגילות: שתי זיהוי ושתיים כתיבה
+const four = (type, clefs, extra = {}) => [['id', 1], ['id', 2], ['write', 3], ['write', 4]]
+  .map(([skill]) => Object.assign({ type, skill, clefs }, extra));
+// level: מספר הרמה (1-5). noAcc: הצליל הנתון בלי הפכים. given: צליל נתון בכתיבה. keySig: סימני היתק בלבד
 const PRESETS = [
-  { name: 'מרווחים במפתח סול', desc: 'זכים, גדולים וקטנים', rows: [
+  { level: 1, name: 'מרווחים זכים', desc: 'פרימה, קוורטה, קווינטה ואוקטבה', rows: four('intervals', ['sol'], { items: ['P4', 'P5', 'P8'], noAcc: true }) },
+  { level: 1, name: 'סקונדות וטרצות', desc: 'קטנות וגדולות', rows: four('intervals', ['sol'], { items: ['m2', 'M2', 'm3', 'M3'], noAcc: true }) },
+  { level: 1, name: 'סולם מז׳ור ראשון', desc: 'עד היתק אחד', rows: [
+    { type: 'scales', skill: 'id', clefs: ['sol'], items: ['major'], maxAcc: 1 },
+    { type: 'scales', skill: 'write', clefs: ['sol'], items: ['major'], maxAcc: 1 },
+    { type: 'scales', skill: 'write', clefs: ['sol'], items: ['major'], maxAcc: 1 }
+  ]},
+  { level: 1, name: 'סימני היתק ראשונים', desc: 'עד 2 היתקים', rows: four('scales', ['sol'], { keySig: true, maxAcc: 2 }) },
+  { level: 2, name: 'מרווחים במפתח סול', desc: 'זכים, גדולים וקטנים', rows: [
     { type: 'intervals', skill: 'id', clefs: ['sol'], items: BASIC_INTERVALS },
     { type: 'intervals', skill: 'id', clefs: ['sol'], items: BASIC_INTERVALS },
     { type: 'intervals', skill: 'write', clefs: ['sol'], items: BASIC_INTERVALS },
     { type: 'intervals', skill: 'write', clefs: ['sol'], items: BASIC_INTERVALS }
   ]},
-  { name: 'מרווחים בשני המפתחות', desc: 'כל המרווחים, זיהוי וכתיבה', rows: [
+  { level: 2, name: 'מרווחים במפתח פה', desc: 'זכים, גדולים וקטנים', rows: four('intervals', ['fa'], { items: BASIC_INTERVALS }) },
+  { level: 2, name: 'משולשי מז׳ור ומינור', desc: 'מצב יסודי', rows: four('chords', ALL, { items: ['major', 'minor'], inversions: [0] }) },
+  { level: 2, name: 'סולמות מז׳ור ומינור', desc: 'עד 4 סימני היתק', rows: [
+    { type: 'scales', skill: 'id', clefs: ALL, items: ['major', 'minor_natural'], maxAcc: 4 },
+    { type: 'scales', skill: 'write', clefs: ALL, items: ['major', 'minor_natural'], maxAcc: 4 },
+    { type: 'scales', skill: 'write', clefs: ALL, items: ['minor_harmonic', 'minor_melodic'], maxAcc: 4 }
+  ]},
+  { level: 2, name: 'סימני היתק', desc: 'עד 4 היתקים, סול ופה', rows: four('scales', ALL, { keySig: true, maxAcc: 4 }) },
+  { level: 3, name: 'מרווחים בשני המפתחות', desc: 'כל המרווחים, זיהוי וכתיבה', rows: [
     { type: 'intervals', skill: 'id', clefs: ['sol'] },
     { type: 'intervals', skill: 'id', clefs: ['fa'] },
     { type: 'intervals', skill: 'write', clefs: ['sol'] },
     { type: 'intervals', skill: 'write', clefs: ['fa'] }
   ]},
-  { name: 'משולשים והיפוכים', desc: 'כל המשולשים, זיהוי וכתיבה', rows: [
-    { type: 'chords', skill: 'id', clefs: ['sol', 'fa'], inversions: [0] },
-    { type: 'chords', skill: 'id', clefs: ['sol', 'fa'] },
-    { type: 'chords', skill: 'write', clefs: ['sol', 'fa'], inversions: [0] },
-    { type: 'chords', skill: 'write', clefs: ['sol', 'fa'] }
+  { level: 3, name: 'מוגדלים ומוקטנים', desc: 'לצד קוורטה וקווינטה זכות', rows: four('intervals', ALL, { items: ['A2', 'A4', 'd5', 'A5', 'P4', 'P5'] }) },
+  { level: 3, name: 'ארבעת המשולשים', desc: 'מז׳ור, מינור, מוגדל ומוקטן', rows: four('chords', ALL, { inversions: [0] }) },
+  { level: 3, name: 'משולשים והיפוכים', desc: 'כל המשולשים, זיהוי וכתיבה', rows: [
+    { type: 'chords', skill: 'id', clefs: ALL, inversions: [0] },
+    { type: 'chords', skill: 'id', clefs: ALL },
+    { type: 'chords', skill: 'write', clefs: ALL, inversions: [0] },
+    { type: 'chords', skill: 'write', clefs: ALL }
   ]},
-  { name: 'ספטאקורדים עיקריים', desc: 'מצב יסודי והיפוכים', rows: [
-    { type: 'septachords', skill: 'id', clefs: ['sol', 'fa'], items: MAIN_SEPTS, inversions: [0] },
-    { type: 'septachords', skill: 'id', clefs: ['sol', 'fa'], items: MAIN_SEPTS },
-    { type: 'septachords', skill: 'write', clefs: ['sol', 'fa'], items: MAIN_SEPTS, inversions: [0] },
-    { type: 'septachords', skill: 'write', clefs: ['sol', 'fa'], items: MAIN_SEPTS }
+  { level: 3, name: 'מינור הרמוני ומלודי', desc: 'לצד המינור הטבעי, עד 4 היתקים', rows: [
+    { type: 'scales', skill: 'id', clefs: ALL, items: ['minor_natural'], maxAcc: 4 },
+    { type: 'scales', skill: 'write', clefs: ALL, items: ['minor_harmonic'], maxAcc: 4 },
+    { type: 'scales', skill: 'write', clefs: ALL, items: ['minor_melodic'], maxAcc: 4 }
   ]},
-  { name: 'סולמות מז׳ור ומינור', desc: 'עד 4 סימני היתק', rows: [
-    { type: 'scales', skill: 'id', clefs: ['sol', 'fa'], items: ['major', 'minor_natural'], maxAcc: 4 },
-    { type: 'scales', skill: 'write', clefs: ['sol', 'fa'], items: ['major', 'minor_natural'], maxAcc: 4 },
-    { type: 'scales', skill: 'write', clefs: ['sol', 'fa'], items: ['minor_harmonic', 'minor_melodic'], maxAcc: 4 }
+  { level: 3, name: 'כתיבה מצליל סופרן', desc: 'מרווחים ומשולשים מלמעלה', rows: [
+    { type: 'intervals', skill: 'write', clefs: ALL, given: 'soprano' },
+    { type: 'intervals', skill: 'write', clefs: ALL, given: 'soprano' },
+    { type: 'chords', skill: 'write', clefs: ALL, given: 'soprano', inversions: [0] },
+    { type: 'chords', skill: 'write', clefs: ALL, given: 'soprano' }
   ]},
-  { name: 'מבחן מסכם', desc: 'מכל נושא קצת', rows: [
-    { type: 'intervals', skill: 'id', clefs: ['sol', 'fa'] },
-    { type: 'intervals', skill: 'write', clefs: ['sol', 'fa'] },
-    { type: 'chords', skill: 'id', clefs: ['sol', 'fa'] },
-    { type: 'septachords', skill: 'write', clefs: ['sol', 'fa'], items: MAIN_SEPTS, inversions: [0] },
-    { type: 'scales', skill: 'write', clefs: ['sol', 'fa'] }
+  { level: 4, name: 'ספטאקורדים עיקריים', desc: 'מצב יסודי והיפוכים', rows: [
+    { type: 'septachords', skill: 'id', clefs: ALL, items: MAIN_SEPTS, inversions: [0] },
+    { type: 'septachords', skill: 'id', clefs: ALL, items: MAIN_SEPTS },
+    { type: 'septachords', skill: 'write', clefs: ALL, items: MAIN_SEPTS, inversions: [0] },
+    { type: 'septachords', skill: 'write', clefs: ALL, items: MAIN_SEPTS }
+  ]},
+  { level: 4, name: 'הספטאקורד הדומיננטי', desc: 'כל ההיפוכים', rows: four('septachords', ALL, { items: ['dominant7'] }) },
+  { level: 4, name: 'כל הסולמות', desc: 'ארבעת הסוגים, עד 6 היתקים', rows: [
+    { type: 'scales', skill: 'id', clefs: ALL, items: ['major', 'minor_natural'] },
+    { type: 'scales', skill: 'write', clefs: ALL },
+    { type: 'scales', skill: 'write', clefs: ALL },
+    { type: 'scales', skill: 'write', clefs: ALL }
+  ]},
+  { level: 4, name: 'מפתח דו אלט', desc: 'מרווחים ומשולשים', rows: [
+    { type: 'intervals', skill: 'id', clefs: ['alto'] },
+    { type: 'intervals', skill: 'write', clefs: ['alto'] },
+    { type: 'chords', skill: 'id', clefs: ['alto'] },
+    { type: 'chords', skill: 'write', clefs: ['alto'] }
+  ]},
+  { level: 5, name: 'כל הספטאקורדים', desc: 'שמונה סוגים והיפוכים', rows: four('septachords', ALL) },
+  { level: 5, name: 'מבחן מסכם', desc: 'מכל נושא קצת', rows: [
+    { type: 'intervals', skill: 'id', clefs: ALL },
+    { type: 'intervals', skill: 'write', clefs: ALL },
+    { type: 'chords', skill: 'id', clefs: ALL },
+    { type: 'septachords', skill: 'write', clefs: ALL, items: MAIN_SEPTS, inversions: [0] },
+    { type: 'scales', skill: 'write', clefs: ALL }
+  ]},
+  { level: 5, name: 'מבחן לדוגמה', desc: 'שלושת המפתחות, מכל הנושאים', rows: [
+    { type: 'intervals', skill: 'id', clefs: ['sol', 'fa', 'alto'] },
+    { type: 'septachords', skill: 'write', clefs: ALL, given: 'soprano', items: MAIN_SEPTS, inversions: [0] },
+    { type: 'scales', skill: 'id', clefs: ALL, keySig: true },
+    { type: 'scales', skill: 'write', clefs: ALL }
   ]}
 ];
+const LEVEL_NAMES = { 1: 'רמה 1: מתחילים', 2: 'רמה 2: בסיס', 3: 'רמה 3: ביניים', 4: 'רמה 4: מתקדמים', 5: 'רמה 5: מסכמים' };
 
 // דף מהטעויות שלי: מה שטעיתי בו לאחרונה בתרגול (אותו חישוב כמו "חזרה על טעויות" באוסף).
 // הנתונים נשמרים במכשיר בתרגול (mt_rewards), אז הכרטיס עובד רק במכשיר שבו תרגלו.
@@ -1095,7 +1148,9 @@ function applyRowPreset(id, cfg) {
   document.querySelectorAll(`#clefs_${id} input`).forEach(cb => cb.checked = cfg.clefs.includes(cb.value));
   updateSelectSummary(`clefs_${id}`);
   const catalog = T.CATALOG[cfg.type];
-  const names = cfg.items && catalog.filter(s => cfg.items.includes(s.id)).map(s => s.name);
+  const names = cfg.keySig ? [KEYSIG] : cfg.items && catalog.filter(s => cfg.items.includes(s.id)).map(s => s.name);
+  document.getElementById(`row_${id}`).dataset.noAcc = cfg.noAcc ? '1' : '';
+  if (cfg.given) pickSeg(`given_voice_${id}`, cfg.given);
   if (cfg.type === 'chords' || cfg.type === 'septachords') {
     const sub = document.getElementById(`sub_container_${id}`);
     sub.querySelectorAll('.pair-group[data-kind="base"] label').forEach((l, k) =>
@@ -1124,6 +1179,7 @@ function applyPreset(idx) {
 function renderPresets() {
   const mine = mistakesPreset();
   document.getElementById('presetList').innerHTML = PRESETS.concat(mine).map((p, k) =>
+    (k === 0 || (k < PRESETS.length && p.level !== PRESETS[k - 1].level) ? `<div class="preset-level">${LEVEL_NAMES[p.level]}</div>` : '') +
     `<button type="button" class="preset-card${k === PRESETS.length ? ' mine' : ''}" onclick="applyPreset(${k})"${p.rows.length ? '' : ' disabled'}>${p.name}<span class="preset-desc">${p.desc}</span></button>`).join('');
 }
 renderPresets();
