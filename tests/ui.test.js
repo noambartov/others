@@ -1195,7 +1195,7 @@ describe('offline', () => {
     for (const f of list) if (f !== './') assert.ok(fs.existsSync(path.join(ROOT, f)), 'missing ' + f);
     // וכל דף וקובץ JS באתר נמצא ברשימה
     const pages = fs.readdirSync(ROOT).filter(f => /\.html$/.test(f));
-    const scripts = fs.readdirSync(path.join(ROOT, 'practice')).map(f => 'practice/' + f);
+    const scripts = ['practice', 'rhythm'].flatMap(d => fs.readdirSync(path.join(ROOT, d)).map(f => d + '/' + f));
     for (const f of [...pages, ...scripts]) assert.ok(list.includes(f), f + ' is not saved for offline use');
   });
 
