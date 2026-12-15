@@ -165,6 +165,7 @@ function onExerciseTypeChange() {
     updateOptionsList();
   }
   document.getElementById('scaleShowGroup').style.display = type === 'scales' ? 'flex' : 'none';
+  document.getElementById('scaleAccGroup').style.display = type === 'scales' ? 'flex' : 'none';
   updateScaleShow();
   document.querySelectorAll('#exTypeRow button').forEach(b => b.classList.toggle('active', b.dataset.type === type));
   // בטלפון הנושאים בשורה אחת נגללת: הנושא הנבחר תמיד גלוי
@@ -176,6 +177,12 @@ function onExerciseTypeChange() {
 function updateScaleShow() {
   const on = document.getElementById('exType').value === 'scales' && document.getElementById('scaleShowSelect').value === 'keysig';
   document.body.classList.toggle('scales-keysig', on);
+}
+
+// סולמות: עד כמה סימני היתק (7 = בלי הגבלה)
+function scaleMaxAcc() {
+  const el = document.getElementById('scaleAccSelect');
+  return el ? parseInt(el.value, 10) : 7;
 }
 
 function keySigMode() {
@@ -253,6 +260,7 @@ function buildShareParams() {
   }
   if (type === 'intervals') params.set('fmt', document.getElementById('intervalFormatSelect').value);
   if (keySigMode()) params.set('sig', 'keysig');
+  if (type === 'scales' && scaleMaxAcc() < 7) params.set('sacc', scaleMaxAcc());
   if (type === 'chords' || type === 'septachords') {
     const pills = Array.from(document.querySelectorAll('#inversionsTags .tag-pill'));
     const on = pills.filter(el => el.classList.contains('active'));
@@ -337,7 +345,7 @@ function applySharedSettings() {
   document.getElementById('exType').value = type;
   if (params.has('fmt')) setSettingValue('intervalFormatSelect', params.get('fmt'));
   onExerciseTypeChange();
-  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect', 'tlv:toneStageSelect', 'mlv:melodyStageSelect', 'slv:singStageSelect', 'sm:singModeSelect', 'what:writeWhatSelect'].forEach(pair => {
+  ['clef:clefSelect', 'acc:accidentalSelect', 'play:playMode', 'sig:scaleShowSelect', 'sacc:scaleAccSelect', 'stage:progStageSelect', 'pmode:progModeSelect', 'ask:progAskSelect', 'tlv:toneStageSelect', 'mlv:melodyStageSelect', 'slv:singStageSelect', 'sm:singModeSelect', 'what:writeWhatSelect'].forEach(pair => {
     const [key, id] = pair.split(':');
     if (params.has(key)) setSettingValue(id, params.get(key));
   });

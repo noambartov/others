@@ -89,6 +89,11 @@ function generateExercise(cfg = null) {
     return generateExercise(cfg);
   }
 
+  // סולמות: הגבלת מספר סימני ההיתק (צלילים מוסטים שונים בסולם)
+  if (type === 'scales' && !cfg && new Set(notes.filter(n => n.acc !== 0).map(n => n.nameIndex)).size > scaleMaxAcc()) {
+    return generateExercise(cfg);
+  }
+
   const hasDoubleAccidental = notes.some(n => Math.abs(n.acc) >= 2);
   if (hasDoubleAccidental) {
     const isAllowedScale = (type === 'scales') && (chosenStruct.name === 'מינור הרמוני' || chosenStruct.name === 'מינור מלודי');
@@ -115,7 +120,8 @@ function generateExercise(cfg = null) {
 
 // רק סימני מפתח: התשובה היא המז׳ור או המינור המקביל, ושתיהן נכונות
 function keySigExercise(clef) {
-  const key = T.KEYS[Math.floor(Math.random() * T.KEYS.length)];
+  const keys = T.KEYS.filter(k => k.accCount <= scaleMaxAcc());
+  const key = keys[Math.floor(Math.random() * keys.length)];
   const pool = ['major', 'minor_natural'].map(id => BASE_STRUCTURES.scales.find(s => s.id === id));
   pool[1] = Object.assign({}, pool[1], { name: 'מינור' });
   const answers = [

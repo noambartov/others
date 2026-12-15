@@ -43,6 +43,21 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('reading scales: accidental limit setting keeps scales and key signatures within it', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
+      await page.locator('#exTypeRow button[data-type="scales"]').click();
+      await page.locator('#settingsCollapse summary').click();
+      await page.locator('#scaleAccGroup .seg button[data-value="2"]').click();
+      for (let i = 0; i < 25; i++) {
+        const n = await page.evaluate(() => { return new Set(generateExercise().notes.filter(x => x.acc).map(x => x.nameIndex)).size; });
+        assert.ok(n <= 2, 'scale has at most 2 accidentals');
+      }
+      await page.locator('#scaleShowGroup .seg button[data-value="keysig"]').click();
+      for (let i = 0; i < 25; i++) assert.ok(await page.evaluate(() => generateExercise().keySig.accCount) <= 2);
+      noErrors(errors);
+      await close();
+    });
+
     test('reading scales by key signature only: major or relative minor both count', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_exercise_tool.html', { mt_app_mode: 'read' });
       await page.locator('#exTypeRow button[data-type="scales"]').click();
