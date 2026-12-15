@@ -260,10 +260,13 @@
     .solution-text { color: var(--sheet-accent); font-size: 12px; font-weight: 600; line-height: 1.25; }
     .read-text { color: var(--sheet-text); font-size: 11px; margin-bottom: 2px; }
     .edit-btn { margin-inline-start: auto; font: inherit; font-size: 12px; padding: 2px 10px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; color: var(--sheet-text); cursor: pointer; }
-    .edit-bar { display: flex; align-items: center; gap: 6px; direction: rtl; margin-top: 4px; font-size: 12px; color: var(--sheet-text); }
-    .edit-bar button { font: inherit; min-width: 32px; padding: 3px 8px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; cursor: pointer; }
-    .edit-bar button:disabled { opacity: .35; cursor: default; }
-    [contenteditable="true"] { outline: 1px dashed #2f6fdb; outline-offset: 2px; }
+    .edit-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; direction: rtl; margin-top: 4px; font-size: 12px; color: var(--sheet-text); }
+    .edit-chips { display: inline-flex; gap: 4px; }
+    .edit-chip { font: inherit; min-width: 26px; padding: 2px 6px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; cursor: pointer; }
+    .edit-chip.on { border-color: #2f6fdb; background: #eaf1fd; }
+    .edit-field { display: inline-flex; align-items: center; gap: 4px; }
+    .edit-field select { font: inherit; padding: 2px 4px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; }
+    .edit-hint { color: #b3261e; }
     .capturing .edit-btn, .capturing .edit-bar { display: none; }
     @media print { .edit-btn, .edit-bar { display: none; } }
   </style>
@@ -393,8 +396,11 @@ function pickKey(quality, maxAcc, used) {
   if (!keys.length) keys = T.KEYS.filter(k => k.accCount <= maxAcc);
   const key = pick(keys.length ? keys : T.KEYS);
   used.add(quality + key.name);
-  const [letter, acc] = key[quality];
-  return { quality, letter, acc, name: `${T.noteName(letter, acc)} ${quality === 'major' ? 'מז׳ור' : 'מינור'}` };
+  return keyAt(T.KEYS.indexOf(key), quality);
+}
+function keyAt(ki, quality) {
+  const [letter, acc] = T.KEYS[ki][quality];
+  return { ki, quality, letter, acc, name: `${T.noteName(letter, acc)} ${quality === 'major' ? 'מז׳ור' : 'מינור'}` };
 }
 
 // האקורד המשולש על דרגה d (0-6) בסולם. במינור, דרגות 5 ו-7 מהמינור ההרמוני.
@@ -414,40 +420,42 @@ function degreeChord(key, d, clef) {
 
 // תרגיל אחד בנושא מיוחד. groups: מה מצויר (dx = הזזה מתחילת התיבה, scale = בשורה).
 // show: מה התלמיד רואה בדף (all / first / none). prompt: הטקסט שמתחת לחמשה, לפי המשימה.
-function specialExercise(type, skill, chosen, clef, id, used) {
+// force: ערכים שנבחרו ידנית בעריכה (במקום הגרלה). spec בתוצאה: מה שצריך כדי לבנות את התרגיל מחדש.
+function specialExercise(type, skill, chosen, clef, id, used, force) {
   const maxAcc = parseInt(document.getElementById(`max_acc_${id}`)?.value || '6', 10);
   const blank = '<span class="answer-line"></span>';
   for (let attempt = 0; attempt < 80; attempt++) {
+    if (force && attempt) break;
     if (type === 'notenames') {
-      const n = T.note(Math.floor(Math.random() * 10) - 2, chosen.id === 'accidental' ? pick([-1, 1]) : 0, clef);
-      if (used.has(n.name + n.absLine) && attempt < 60) continue;
+      const n = force ? T.note(force.line, force.acc, clef) : T.note(Math.floor(Math.random() * 10) - 2, chosen.id === 'accidental' ? pick([-1, 1]) : 0, clef);
+      if (!force && used.has(n.name + n.absLine) && attempt < 60) continue;
       used.add(n.name + n.absLine);
-      return { groups: [{ notes: [n], dx: 70 }], show: skill === 'id' ? 'all' : 'none', prompt: skill === 'id' ? blank : n.name, read: '', solution: n.name };
+      return { spec: { line: n.absLine, acc: n.acc }, groups: [{ notes: [n], dx: 70 }], show: skill === 'id' ? 'all' : 'none', prompt: skill === 'id' ? blank : n.name, read: '', solution: n.name };
     }
     if (type === 'modes') {
-      const letter = Math.floor(Math.random() * 7), acc = pick([-1, 0, 0, 1]);
+      const letter = force ? force.letter : Math.floor(Math.random() * 7), acc = force ? force.acc : pick([-1, 0, 0, 1]);
       const notes = T.build(chosen.struct, { line: T.lineForLetter(letter, clef, -2), acc, clef }).notes.slice(0, 7);
       if (notes.some(n => Math.abs(n.acc) > 1)) continue;
       const name = `${notes[0].name} ${chosen.name}`;
-      if (used.has(name) && attempt < 60) continue;
+      if (!force && used.has(name) && attempt < 60) continue;
       used.add(name);
-      return { groups: [{ notes, dx: 45, scale: true }], show: skill === 'id' ? 'all' : 'first',
+      return { spec: { letter, acc }, groups: [{ notes, dx: 45, scale: true }], show: skill === 'id' ? 'all' : 'first',
         prompt: skill === 'id' ? blank : `סולם ${name}`, read: notes.map(n => n.name).join('-'), solution: `סולם ${name}` };
     }
-    const quality = type === 'degrees' ? chosen.id : pick(['major', 'minor']);
-    const key = pickKey(quality, maxAcc, used);
-    const steps = type === 'degrees' ? [[Math.floor(Math.random() * 7)]] : CADENCE_STEPS[chosen.id];
+    const quality = force ? force.quality : type === 'degrees' ? chosen.id : pick(['major', 'minor']);
+    const key = force ? keyAt(force.ki, quality) : pickKey(quality, maxAcc, used);
+    const steps = type === 'degrees' ? [[force ? force.d : Math.floor(Math.random() * 7)]] : CADENCE_STEPS[chosen.id];
     const chosenSteps = pick(steps);
     const chords = chosenSteps.map(d => degreeChord(key, d, clef));
     if (chords.some(c => !c)) continue;
     const numerals = chords.map(c => c.numeral).join('–');
     const groups = chords.map((c, k) => ({ notes: c.notes, dx: type === 'degrees' ? 70 : 55 + k * 80 }));
     if (type === 'degrees') {
-      return { groups, show: skill === 'id' ? 'all' : 'none',
+      return { spec: { ki: key.ki, quality, d: chosenSteps[0] }, groups, show: skill === 'id' ? 'all' : 'none',
         prompt: skill === 'id' ? `${key.name}: ${blank}` : `${ltr(numerals)} ב${key.name}`,
         read: chords[0].name, solution: ltr(numerals) };
     }
-    return { groups, show: skill === 'id' ? 'all' : 'none',
+    return { spec: { ki: key.ki, quality }, groups, show: skill === 'id' ? 'all' : 'none',
       prompt: skill === 'id' ? `ב${key.name}: ${blank}` : `קדנצה ${chosen.name} ב${key.name}`,
       read: chords.map(c => c.name).join(' ← '), solution: `קדנצה ${chosen.name}<br>${ltr(numerals)}` };
   }
@@ -850,13 +858,46 @@ function renderKeyAccidental(measureX, idx, accType, clef) {
 // התרגילים נשמרים כנתונים (sheetModel) והחמשות מצוירות מהם, כדי שאפשר יהיה לערוך תו בודד בלי ליצור הכול מחדש.
 // ex.groups: מה שבדף התשובות. ex.stu: מה שהתלמיד רואה, או null כשזה אותו דבר (אז עריכה משנה את שני הדפים).
 let sheetModel = [];
-let edit = null; // { which: 's' | 'a', row, sel: { e, g, n } | null }
+let edit = null; // { row, e: התרגיל הנבחר בחמשה, msg: הודעה }
 
 function generateSheet() {
   edit = null;
   sheetModel = [];
   document.querySelectorAll('.row-control').forEach(row => sheetModel.push(buildRow(row)));
   renderSheetModel();
+}
+
+// תרגיל רגיל (מרווח, אקורד, סולם) מתוך הצלילים שנבנו. spec: השורש (שורה והיתק) והמבנה, כדי לבנות מחדש בעריכה.
+function genericEx(r, i, chosenStruct, chordData) {
+  const { type, skill, givenVoice } = r;
+  const parsedNotes = chordData.notes;
+  const rootNoteName = chordData.root.name;
+  const readText = parsedNotes.map(n => n.name).join('-');
+  const solutionText = (type === 'scales') ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` :
+                       (type === 'intervals') ? `${chosenStruct.name}` :
+                       `${rootNoteName} ${chosenStruct.name}`;
+  const promptText = (skill === 'write') ? (type === 'scales' ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` : `${chosenStruct.name}`) : '';
+  const isScale = type === 'scales';
+  const groups = [{ notes: parsedNotes, dx: isScale ? 45 : 70, scale: isScale }];
+  let stu = null;
+  if (skill === 'write') {
+    const givenNoteIdx = (givenVoice === 'soprano' && (type === 'chords' || type === 'septachords' || type === 'intervals')) ? (parsedNotes.length - 1) : 0;
+    stu = [{ notes: [isScale ? parsedNotes[0] : parsedNotes[givenNoteIdx]], dx: isScale ? 45 : 70, scale: isScale }];
+  }
+  return { i, groups, stu, spec: { name: chosenStruct.name, line: chordData.root.absLine, acc: chordData.root.acc }, promptText, solutionText, readText };
+}
+
+function keySigEx(r, i, keySig) {
+  return { i, groups: [], stu: null, keySig, spec: { key: keySig.name }, promptText: r.skill === 'write' ? keySig.name : '', solutionText: keySig.name, readText: 'סימני מפתח' };
+}
+
+function specialEx(i, chosenStruct, ex) {
+  const first = ex.groups[0].notes[0];
+  return {
+    i, groups: ex.groups, spec: ex.spec, chosen: chosenStruct.id,
+    stu: ex.show === 'all' ? null : ex.show === 'first' ? [{ notes: [first], dx: 45, scale: true }] : [],
+    promptText: ex.prompt, solutionText: ex.solution, readText: ex.read
+  };
 }
 
 function buildRow(row) {
@@ -884,7 +925,7 @@ function buildRow(row) {
   let usedInThisRow = new Set();
   let exerciseCount = SPECIAL[type] ? SPECIAL[type].count : (type === 'scales') ? 3 : 5;
   let measureWidth = (710 - 20) / exerciseCount;
-  const m = { clef, title, type, skill, count: exerciseCount, mw: measureWidth, scaleLike: type === 'scales' || type === 'modes', ex: [] };
+  const m = { clef, title, type, skill, givenVoice, count: exerciseCount, mw: measureWidth, scaleLike: type === 'scales' || type === 'modes', ex: [] };
 
   for (let i = 0; i < exerciseCount; i++) {
     let available = pool.filter(p => !usedInThisRow.has(p.name));
@@ -893,14 +934,7 @@ function buildRow(row) {
 
     if (SPECIAL[type]) {
       const ex = specialExercise(type, skill, chosenStruct, clef, id, usedInThisRow);
-      if (ex) {
-        const first = ex.groups[0].notes[0];
-        exercises.push({
-          i, groups: ex.groups,
-          stu: ex.show === 'all' ? null : ex.show === 'first' ? [{ notes: [first], dx: 45, scale: true }] : [],
-          promptText: ex.prompt, solutionText: ex.solution, readText: ex.read, auto: false
-        });
-      }
+      if (ex) exercises.push(specialEx(i, chosenStruct, ex));
       continue;
     }
 
@@ -914,7 +948,7 @@ function buildRow(row) {
 
       let keySig = availableKeySigs[Math.floor(Math.random() * availableKeySigs.length)];
       usedInThisRow.add(keySig.name);
-      exercises.push({ i, groups: [], stu: null, keySig, promptText: (skill === 'write') ? keySig.name : '', solutionText: keySig.name, readText: 'סימני מפתח', auto: false });
+      exercises.push(keySigEx(m, i, keySig));
     } else {
       let chordData = null;
       let baseLine, baseAcc;
@@ -963,23 +997,7 @@ function buildRow(row) {
         }
       }
 
-      let parsedNotes = chordData.notes;
-      let rootNoteName = chordData.root.name;
-      let readText = parsedNotes.map(n => n.name).join('-');
-
-      let solutionText = (type === 'scales') ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` :
-                         (type === 'intervals') ? `${chosenStruct.name}` :
-                         `${rootNoteName} ${chosenStruct.name}`;
-      let promptText = (skill === 'write') ? (type === 'scales' ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` : `${chosenStruct.name}`) : '';
-
-      const isScale = type === 'scales';
-      const groups = [{ notes: parsedNotes, dx: isScale ? 45 : 70, scale: isScale }];
-      let stu = null;
-      if (skill === 'write') {
-        let givenNoteIdx = (givenVoice === 'soprano' && (type === 'chords' || type === 'septachords' || type === 'intervals')) ? (parsedNotes.length - 1) : 0;
-        stu = [{ notes: [isScale ? parsedNotes[0] : parsedNotes[givenNoteIdx]], dx: isScale ? 45 : 70, scale: isScale }];
-      }
-      exercises.push({ i, groups, stu, promptText, solutionText, readText, auto: true });
+      exercises.push(genericEx(m, i, chosenStruct, chordData));
     }
   }
   m.ex = exercises;
@@ -1015,33 +1033,25 @@ function rowSVG(r, ri, which) {
     const groups = which === 's' && ex.stu ? ex.stu : ex.groups;
     groups.forEach(g => { svg += renderNotes(g.notes, mx + g.dx, g.scale); });
   });
-  if (edit && edit.row === ri && edit.which === which && edit.sel) {
-    const ex = r.ex[edit.sel.e], g = (which === 's' && ex.stu ? ex.stu : ex.groups)[edit.sel.g];
-    if (g && g.notes[edit.sel.n]) {
-      const p = notePos(g, edit.sel.n, 20 + ex.i * r.mw);
-      svg += `<ellipse cx="${p.x + 4}" cy="${p.y}" rx="10" ry="7" fill="none" stroke="#2f6fdb" stroke-width="1.5"/>`;
-    }
+  if (edit && edit.row === ri && which === 's' && r.ex[edit.e]) {
+    const mx = 20 + r.ex[edit.e].i * r.mw;
+    svg += `<rect x="${mx + 3}" y="10" width="${r.mw - 8}" height="50" rx="4" fill="none" stroke="#2f6fdb" stroke-width="1.2" stroke-dasharray="4 3"/>`;
   }
   return svg + `</svg>`;
 }
 
 function rowSystem(r, ri, which) {
-  const editing = edit && edit.row === ri && edit.which === which;
+  const editing = edit && edit.row === ri && which === 's';
   const cellWidth = (100 / r.count).toFixed(2);
-  const cells = r.ex.map((e, k) => which === 's'
-    ? `<div class="answer-cell" style="width: ${cellWidth}%;"${editing && e.promptText ? ` contenteditable="true" data-field="promptText" data-e="${k}"` : ''}>${e.promptText || '<span class="answer-line"></span>'}</div>`
+  const cells = r.ex.map(e => which === 's'
+    ? `<div class="answer-cell" style="width: ${cellWidth}%;">${e.promptText || '<span class="answer-line"></span>'}</div>`
     : `<div class="answer-cell" style="width: ${cellWidth}%;">
         <div class="read-text">${e.readText}</div>
-        <div class="solution-text"${editing ? ` contenteditable="true" data-field="solutionText" data-e="${k}"` : ''}>${e.solutionText}</div>
+        <div class="solution-text">${e.solutionText}</div>
       </div>`).join('');
-  const bar = editing ? `<div class="edit-bar">
-      <span class="edit-hint">${edit.sel ? 'התו הנבחר:' : 'לחצו על החמשה: לבחירת תו או להוספת תו'}</span>
-      ${[['up', '▲', 'למעלה'], ['down', '▼', 'למטה'], ['-1', '♭', 'במול'], ['0', '♮', 'בקאר'], ['1', '♯', 'דיאז'], ['del', '🗑', 'מחיקת התו']]
-        .map(([op, t, tip]) => `<button type="button" data-op="${op}" title="${tip}" aria-label="${tip}"${edit.sel ? '' : ' disabled'}>${t}</button>`).join('')}
-    </div>` : '';
   return `<div class="exercise-title"><span class="exercise-num">${ri + 1}</span><span dir="rtl">${r.title}:</span>
-      <button type="button" class="edit-btn" data-row="${ri}" data-which="${which}">${editing ? 'סיום' : 'עריכה'}</button></div>
-    ${rowSVG(r, ri, which)}${bar}<div class="answer-row">${cells}</div>`;
+      ${which === 's' ? `<button type="button" class="edit-btn" data-row="${ri}">${editing ? 'סיום' : 'עריכה'}</button>` : ''}</div>
+    ${rowSVG(r, ri, which)}${editing ? editBarHTML(r) : ''}<div class="answer-row">${cells}</div>`;
 }
 
 function renderRow(ri) {
@@ -1064,7 +1074,81 @@ function renderSheetModel() {
   });
 }
 
-// ----- עריכה -----
+// ----- עריכה לפי תוכן התרגיל -----
+// "עריכה" פותחת שורת הגדרה שמתאימה לנושא (טוניקה וסוג סולם, תו התחלה ומרווח, שורש וסוג והיפוך...).
+// שינוי בהגדרה בונה את התרגיל מחדש, ושני הדפים (תלמיד ותשובות) מתעדכנים.
+const TONICS = [0, 1, 2, 3, 4, 5, 6].flatMap(l => [-1, 0, 1].map(a => [`${l},${a}`, T.noteName(l, a)]));
+const keyOpts = quals => quals.flatMap(q => T.KEYS.map((_, ki) => [`${ki},${q}`, keyAt(ki, q).name]));
+const ACC_OPTS = [['0', 'טבעי'], ['-1', 'במול'], ['1', 'דיאז']];
+
+function editFields(r, ex) {
+  const clef = r.clef, sp = ex.spec, type = r.type;
+  const tonic = () => `${T.note(sp.line, 0, clef).letter},${sp.acc}`;
+  if (ex.keySig) return [{ k: 'key', label: 'סימני היתק', opts: T.KEYS.map(k => [k.name, k.name]), cur: sp.key }];
+  if (type === 'intervals') return [{ k: 'tonic', label: 'תו התחלה', opts: TONICS, cur: tonic() },
+    { k: 'name', label: 'מרווח', opts: DEFINED_STRUCTURES.intervals.map(s => [s.name, s.name]), cur: sp.name }];
+  if (type === 'chords' || type === 'septachords') {
+    const item = DEFINED_STRUCTURES[type].find(s => s.name === sp.name);
+    const invs = type === 'chords' ? INVERSION_NAMES_TRIADS : INVERSION_NAMES_SEPTS;
+    return [{ k: 'tonic', label: 'שורש', opts: TONICS, cur: tonic() },
+      { k: 'base', label: 'סוג', opts: T.CATALOG[type].map(c => [c.name, c.name]), cur: item.baseStruct.name },
+      { k: 'inv', label: 'היפוך', opts: invs.map((n, i) => [String(i), n]), cur: String(item.inversion) }];
+  }
+  if (type === 'scales') return [{ k: 'tonic', label: 'טוניקה', opts: TONICS, cur: tonic() },
+    { k: 'name', label: 'סוג סולם', opts: DEFINED_STRUCTURES.scales.filter(s => s.type === 'full').map(s => [s.name, s.name]), cur: sp.name }];
+  if (type === 'notenames') {
+    const seen = {};
+    const lines = [];
+    for (let l = -2; l <= 7; l++) {
+      const n = T.note(l, 0, clef);
+      seen[n.letter] = (seen[n.letter] || 0) + 1;
+      lines.push([String(l), n.name + (seen[n.letter] > 1 ? ' (גבוה)' : '')]);
+    }
+    return [{ k: 'line', label: 'תו', opts: lines, cur: String(sp.line) }, { k: 'acc', label: 'היתק', opts: ACC_OPTS, cur: String(sp.acc) }];
+  }
+  if (type === 'modes') return [{ k: 'tonic', label: 'טוניקה', opts: TONICS, cur: `${sp.letter},${sp.acc}` },
+    { k: 'mode', label: 'מודוס', opts: DEFINED_STRUCTURES.modes.map(m => [m.id, m.name]), cur: ex.chosen }];
+  if (type === 'degrees') return [{ k: 'key', label: 'סולם', opts: keyOpts(['major', 'minor']), cur: `${sp.ki},${sp.quality}` },
+    { k: 'd', label: 'דרגה', opts: ROMAN.map((n, i) => [String(i), n]), cur: String(sp.d) }];
+  return [{ k: 'key', label: 'סולם', opts: keyOpts(['major', 'minor']), cur: `${sp.ki},${sp.quality}` },
+    { k: 'cad', label: 'קדנצה', opts: DEFINED_STRUCTURES.cadences.map(c => [c.id, c.name]), cur: ex.chosen }];
+}
+
+function editBarHTML(r) {
+  const ex = r.ex[edit.e];
+  const chips = r.ex.length > 1 ? `<span class="edit-chips">${r.ex.map((x, k) =>
+    `<button type="button" class="edit-chip${k === edit.e ? ' on' : ''}" data-e="${k}" aria-label="תרגיל ${k + 1}">${k + 1}</button>`).join('')}</span>` : '';
+  const fields = editFields(r, ex).map(f => `<label class="edit-field">${f.label}
+      <select data-k="${f.k}">${f.opts.map(([v, t]) => `<option value="${v}"${v === f.cur ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`).join('');
+  return `<div class="edit-bar">${chips}${fields}${edit.msg ? `<span class="edit-hint">${edit.msg}</span>` : ''}</div>`;
+}
+
+// בונה מחדש את התרגיל לפי ההגדרות. מחזיר null כשהצירוף לא נכתב בחמשה (למשל היתק כפול).
+function rebuildEx(r, ex, v) {
+  const { type, clef } = r;
+  if (ex.keySig) return keySigEx(r, ex.i, T.KEYS.find(k => k.name === v.key));
+  if (type === 'notenames' || type === 'modes' || type === 'degrees' || type === 'cadences') {
+    const [l, a] = (v.tonic || '0,0').split(',').map(Number), [ki, quality] = (v.key || '0,major').split(',');
+    const force = type === 'notenames' ? { line: +v.line, acc: +v.acc } : type === 'modes' ? { letter: l, acc: a }
+      : { ki: +ki, quality, d: +v.d };
+    const chosen = type === 'modes' ? DEFINED_STRUCTURES.modes.find(m => m.id === v.mode)
+      : type === 'cadences' ? DEFINED_STRUCTURES.cadences.find(c => c.id === v.cad) : { id: ex.chosen };
+    const res = specialExercise(type, r.skill, chosen, clef, null, new Set(), force);
+    return res && specialEx(ex.i, chosen, res);
+  }
+  const [l, a] = v.tonic.split(',').map(Number);
+  const name = type === 'chords' || type === 'septachords' ? `${v.base} ${(type === 'chords' ? INVERSION_NAMES_TRIADS : INVERSION_NAMES_SEPTS)[+v.inv]}` : v.name;
+  const item = DEFINED_STRUCTURES[type].find(s => s.name === name);
+  const start = T.lineForLetter(l, clef, ex.spec.line - 3);
+  for (const line of [start, start - 7, start + 7]) {
+    const data = type === 'scales' ? T.build(item.struct, { line, acc: a, clef }) : buildNotesForStructure(line, a, item, clef, 'root');
+    if (type === 'scales') data.notes = data.notes.slice(0, 7);
+    const abs = data.notes.map(n => n.absLine);
+    if (data.notes.every(n => Math.abs(n.acc) <= 1) && Math.min(...abs) >= -4 && Math.max(...abs) <= 10) return genericEx(r, ex.i, item, data);
+  }
+  return null;
+}
+
 function setEdit(next) {
   const prev = edit;
   edit = next;
@@ -1072,87 +1156,24 @@ function setEdit(next) {
   if (next) renderRow(next.row);
 }
 
-function editGroups(ex) { return edit.which === 's' && ex.stu ? ex.stu : ex.groups; }
-
-function afterEdit(r, ex) {
-  if (ex.auto) ex.readText = ex.groups.flatMap(g => g.notes).map(n => n.name).join('-');
-  renderRow(edit.row);
-}
-
-function svgPoint(svg, ev) {
-  const pt = svg.createSVGPoint();
-  pt.x = ev.clientX; pt.y = ev.clientY;
-  return pt.matrixTransform(svg.getScreenCTM().inverse());
-}
-
-function onStaffClick(svg, ev) {
-  const r = sheetModel[edit.row];
-  const p = svgPoint(svg, ev);
-  const e = Math.max(0, Math.min(r.count - 1, Math.floor((p.x - 20) / r.mw)));
-  const ex = r.ex.find(x => x.i === e);
-  if (!ex || ex.keySig) return;
-  const ei = r.ex.indexOf(ex), mx = 20 + e * r.mw, groups = editGroups(ex);
-  let best = null, bestD = Infinity;
-  groups.forEach((g, gi) => g.notes.forEach((n, ni) => {
-    const q = notePos(g, ni, mx), dx = Math.abs(q.x + 4 - p.x), dy = Math.abs(q.y - p.y);
-    if (dx <= 13 && dy <= 6 && dx * dx + dy * dy < bestD) { bestD = dx * dx + dy * dy; best = { e: ei, g: gi, n: ni }; }
-  }));
-  if (best) { edit.sel = best; return renderRow(edit.row); }
-
-  const note = T.note(Math.max(-5, Math.min(13, Math.round((STAFF.bottomY - p.y) / 4))), 0, r.clef);
-  let gi = groups.findIndex(g => p.x >= mx + g.dx - 14 && p.x <= mx + g.dx + (g.scale ? (g.notes.length - 1) * 26 : 0) + 14);
-  let g = groups[gi];
-  if (g && g.scale && g.notes.length >= 8) return;
-  if (!g) {
-    g = { notes: [], dx: Math.max(20, Math.min(r.mw - 30, Math.round(p.x - mx))), scale: r.scaleLike };
-    groups.push(g); groups.sort((a, b) => a.dx - b.dx); gi = groups.indexOf(g);
-  }
-  if (g.scale) {
-    let at = g.notes.findIndex((_, k) => notePos(g, k, mx).x > p.x);
-    if (at < 0) at = g.notes.length;
-    g.notes.splice(at, 0, note);
-  } else {
-    g.notes.push(note); g.notes.sort((a, b) => a.absLine - b.absLine);
-  }
-  edit.sel = { e: ei, g: gi, n: g.notes.indexOf(note) };
-  afterEdit(r, ex);
-}
-
-function editOp(op) {
-  const r = sheetModel[edit.row], s = edit.sel;
-  if (!s) return;
-  const ex = r.ex[s.e], groups = editGroups(ex), g = groups[s.g], n = g.notes[s.n];
-  if (op === 'del') {
-    g.notes.splice(s.n, 1);
-    if (!g.notes.length) groups.splice(s.g, 1);
-    edit.sel = null;
-  } else {
-    const line = op === 'up' ? n.absLine + 1 : op === 'down' ? n.absLine - 1 : n.absLine;
-    if (line < -5 || line > 13) return;
-    const nn = T.note(line, /^-?\d$/.test(op) ? +op : n.acc, r.clef);
-    g.notes[s.n] = nn;
-    if (!g.scale) { g.notes.sort((a, b) => a.absLine - b.absLine); s.n = g.notes.indexOf(nn); }
-  }
-  afterEdit(r, ex);
-}
-
 document.addEventListener('click', ev => {
   const btn = ev.target.closest('.edit-btn');
   if (btn) {
-    const row = +btn.dataset.row, same = edit && edit.row === row && edit.which === btn.dataset.which;
-    return setEdit(same ? null : { which: btn.dataset.which, row, sel: null });
+    const row = +btn.dataset.row;
+    return setEdit(edit && edit.row === row ? null : { row, e: 0, msg: '' });
   }
-  if (!edit) return;
-  const op = ev.target.closest('.edit-bar button');
-  if (op) return editOp(op.dataset.op);
-  const svg = ev.target.closest('svg.staff-svg');
-  if (svg && +svg.dataset.row === edit.row && svg.dataset.which === edit.which) onStaffClick(svg, ev);
+  const chip = ev.target.closest('.edit-chip');
+  if (chip && edit) { edit.e = +chip.dataset.e; edit.msg = ''; renderRow(edit.row); }
 });
 
-// עריכת הטקסט שמתחת לחמשה (שם התרגיל / הפתרון)
-document.addEventListener('input', ev => {
-  const el = ev.target.closest('[data-field]');
-  if (el && edit) sheetModel[edit.row].ex[+el.dataset.e][el.dataset.field] = el.innerHTML;
+document.addEventListener('change', ev => {
+  const sel = ev.target.closest('.edit-bar select');
+  if (!sel || !edit) return;
+  const r = sheetModel[edit.row], ex = r.ex[edit.e];
+  const v = Object.fromEntries([...sel.closest('.edit-bar').querySelectorAll('select')].map(s => [s.dataset.k, s.value]));
+  const made = rebuildEx(r, ex, v);
+  if (made) { r.ex[edit.e] = made; edit.msg = ''; } else edit.msg = 'הצירוף הזה דורש היתק כפול או חורג מהחמשה';
+  renderRow(edit.row);
 });
 
 function toggleAnswersPage() {

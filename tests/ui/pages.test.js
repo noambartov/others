@@ -50,27 +50,45 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
-    test('worksheets: editing a staff changes the student sheet and the answers', async () => {
+    test('worksheets: edit opens settings that fit the exercise and rebuilds both pages', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
       await page.locator('.btn-generate').click();
-      const before = await page.evaluate(() => sheetModel[0].ex[0].groups[0].notes.length);
+      assert.strictEqual(await page.locator('.edit-bar').count(), 0);
+      assert.strictEqual(await page.locator('#answersStavesContainer .edit-btn').count(), 0, 'edit only on the student page');
+      // מרווחים: תו התחלה ומרווח. שינוי המרווח משנה את הפתרון בדף התשובות
       await page.locator('#stavesContainer .edit-btn').first().click();
-      assert.strictEqual(await page.locator('.edit-bar').count(), 1);
-      // לחיצה על התו הראשון בוחרת אותו, ומחיקה מורידה תו
-      await page.evaluate(() => {
-        const svg = document.querySelector('#stavesContainer svg.staff-svg');
-        const r = sheetModel[0], g = r.ex[0].groups[0], p = notePos(g, 0, 20);
-        const m = svg.getScreenCTM();
-        const ev = { clientX: (p.x + 4) * m.a + m.e, clientY: p.y * m.d + m.f, target: svg };
-        onStaffClick(svg, ev);
+      assert.strictEqual(await page.locator('.edit-bar select').count(), 2);
+      await page.locator('.edit-bar select[data-k="name"]').selectOption('קווינטה זכה');
+      await page.locator('.edit-bar select[data-k="tonic"]').selectOption('0,0');
+      const got = await page.evaluate(() => sheetModel[0].ex[0].solutionText + '|' + sheetModel[0].ex[0].groups[0].notes.map(n => n.name).join('-'));
+      assert.strictEqual(got, 'קווינטה זכה|דו-סול');
+      assert.ok((await page.locator('#answersStavesContainer .solution-text').first().textContent()).includes('קווינטה זכה'));
+      // בחירת תרגיל אחר בשורה
+      await page.locator('.edit-chip').nth(1).click();
+      assert.ok(await page.locator('.edit-chip.on').nth(0).textContent() === '2');
+      // כל נושא מקבל שורת הגדרה משלו, ושינוי הגדרה לא שובר את התרגיל
+      const res = await page.evaluate(() => {
+        const out = {};
+        for (const type of ['chords', 'septachords', 'scales', 'notenames', 'modes', 'degrees', 'cadences']) {
+          document.getElementById('type_1').value = type;
+          onSkillOrTypeChange(1);
+          generateSheet();
+          setEdit({ row: 0, e: 0, msg: '' });
+          const bar = document.querySelector('#stavesContainer .edit-bar');
+          const sels = [...bar.querySelectorAll('select')];
+          // משנים כל הגדרה לאפשרות הבאה, אחת אחת
+          let changed = 0;
+          for (const sel of sels) {
+            const live = [...document.querySelectorAll('#stavesContainer .edit-bar select')].find(x => x.dataset.k === sel.dataset.k);
+            live.selectedIndex = (live.selectedIndex + 1) % live.options.length;
+            live.dispatchEvent(new Event('change', { bubbles: true }));
+            changed++;
+          }
+          out[type] = { fields: sels.length, changed, notes: sheetModel[0].ex[0].groups.flatMap(g => g.notes).length, keySig: !!sheetModel[0].ex[0].keySig };
+        }
+        return out;
       });
-      assert.ok(await page.evaluate(() => !!edit.sel), 'a note is selected');
-      await page.locator('.edit-bar button[data-op="del"]').click();
-      const after = await page.evaluate(() => ({
-        n: (sheetModel[0].ex[0].stu || sheetModel[0].ex[0].groups).flatMap(g => g.notes).length,
-        a: sheetModel[0].ex[0].groups.flatMap(g => g.notes).length
-      }));
-      assert.ok(after.a <= before - 1 || before === 1, 'the answer lost a note');
+      for (const [t, v] of Object.entries(res)) assert.ok(v.keySig || (v.fields >= 2 && v.notes > 0), t + ' ' + JSON.stringify(v));
       await page.locator('#stavesContainer .edit-btn').first().click();
       assert.strictEqual(await page.locator('.edit-bar').count(), 0);
       noErrors(errors);
