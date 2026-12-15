@@ -720,9 +720,6 @@ function onSkillOrTypeChange(i) {
     let scalesList = DEFINED_STRUCTURES[type].map(s => s.name);
     const pickLabel = SPECIAL[type] ? SPECIAL[type].label : 'אילו סולמות';
     const withAcc = !SPECIAL[type] || SPECIAL[type].acc;
-    if (type === 'scales' && skill === 'id') {
-      scalesList = scalesList.filter(s => s !== 'מינור הרמוני' && s !== 'מינור מלודי');
-    }
 
     container.innerHTML = `
       <div class="scale-controls-wrapper">
