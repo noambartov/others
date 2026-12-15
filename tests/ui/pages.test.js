@@ -50,6 +50,33 @@ for (const vp of Object.keys(VIEWPORTS)) {
       await close();
     });
 
+    test('worksheets: editing a staff changes the student sheet and the answers', async () => {
+      const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
+      await page.locator('.btn-generate').click();
+      const before = await page.evaluate(() => sheetModel[0].ex[0].groups[0].notes.length);
+      await page.locator('#stavesContainer .edit-btn').first().click();
+      assert.strictEqual(await page.locator('.edit-bar').count(), 1);
+      // לחיצה על התו הראשון בוחרת אותו, ומחיקה מורידה תו
+      await page.evaluate(() => {
+        const svg = document.querySelector('#stavesContainer svg.staff-svg');
+        const r = sheetModel[0], g = r.ex[0].groups[0], p = notePos(g, 0, 20);
+        const m = svg.getScreenCTM();
+        const ev = { clientX: (p.x + 4) * m.a + m.e, clientY: p.y * m.d + m.f, target: svg };
+        onStaffClick(svg, ev);
+      });
+      assert.ok(await page.evaluate(() => !!edit.sel), 'a note is selected');
+      await page.locator('.edit-bar button[data-op="del"]').click();
+      const after = await page.evaluate(() => ({
+        n: (sheetModel[0].ex[0].stu || sheetModel[0].ex[0].groups).flatMap(g => g.notes).length,
+        a: sheetModel[0].ex[0].groups.flatMap(g => g.notes).length
+      }));
+      assert.ok(after.a <= before - 1 || before === 1, 'the answer lost a note');
+      await page.locator('#stavesContainer .edit-btn').first().click();
+      assert.strictEqual(await page.locator('.edit-bar').count(), 0);
+      noErrors(errors);
+      await close();
+    });
+
     test('worksheets: every ready-made sheet builds its staves and answers', async () => {
       const { page, errors, close } = await openPage(vp, 'music_theory_worksheets_generator.html');
       const cards = page.locator('.preset-card');

@@ -259,6 +259,13 @@
     .answer-line { display: inline-block; width: 70%; height: 16px; border-bottom: 1.5px solid var(--sheet-line); }
     .solution-text { color: var(--sheet-accent); font-size: 12px; font-weight: 600; line-height: 1.25; }
     .read-text { color: var(--sheet-text); font-size: 11px; margin-bottom: 2px; }
+    .edit-btn { margin-inline-start: auto; font: inherit; font-size: 12px; padding: 2px 10px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; color: var(--sheet-text); cursor: pointer; }
+    .edit-bar { display: flex; align-items: center; gap: 6px; direction: rtl; margin-top: 4px; font-size: 12px; color: var(--sheet-text); }
+    .edit-bar button { font: inherit; min-width: 32px; padding: 3px 8px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; cursor: pointer; }
+    .edit-bar button:disabled { opacity: .35; cursor: default; }
+    [contenteditable="true"] { outline: 1px dashed #2f6fdb; outline-offset: 2px; }
+    .capturing .edit-btn, .capturing .edit-bar { display: none; }
+    @media print { .edit-btn, .edit-bar { display: none; } }
   </style>
 </head>
 <body data-section="print">
@@ -840,203 +847,313 @@ function renderKeyAccidental(measureX, idx, accType, clef) {
   return T.svg.accidental(accType, x + 4, y, STAFF.space, INK);
 }
 
+// התרגילים נשמרים כנתונים (sheetModel) והחמשות מצוירות מהם, כדי שאפשר יהיה לערוך תו בודד בלי ליצור הכול מחדש.
+// ex.groups: מה שבדף התשובות. ex.stu: מה שהתלמיד רואה, או null כשזה אותו דבר (אז עריכה משנה את שני הדפים).
+let sheetModel = [];
+let edit = null; // { which: 's' | 'a', row, sel: { e, g, n } | null }
+
 function generateSheet() {
-  const studentContainer = document.getElementById('stavesContainer');
-  const answersContainer = document.getElementById('answersStavesContainer');
-  studentContainer.innerHTML = ''; answersContainer.innerHTML = '';
+  edit = null;
+  sheetModel = [];
+  document.querySelectorAll('.row-control').forEach(row => sheetModel.push(buildRow(row)));
+  renderSheetModel();
+}
 
-  const rows = document.querySelectorAll('.row-control');
+function buildRow(row) {
+  const id = row.id.split('_')[1];
+  const type = document.getElementById(`type_${id}`).value;
+  const skill = document.getElementById(`skill_${id}`).value;
+  const givenVoice = document.getElementById(`given_voice_${id}`)?.value || 'bass';
 
-  rows.forEach((row, idx) => {
-    const id = row.id.split('_')[1];
-    const type = document.getElementById(`type_${id}`).value;
-    const skill = document.getElementById(`skill_${id}`).value;
-    const givenVoice = document.getElementById(`given_voice_${id}`)?.value || 'bass';
+  let clefsChecked = Array.from(document.querySelectorAll(`#clefs_${id} input:checked`)).map(cb => cb.value);
+  let clef = clefsChecked.length > 0 ? clefsChecked[Math.floor(Math.random() * clefsChecked.length)] : 'sol';
 
-    let clefsChecked = Array.from(document.querySelectorAll(`#clefs_${id} input:checked`)).map(cb => cb.value);
-    let clef = clefsChecked.length > 0 ? clefsChecked[Math.floor(Math.random() * clefsChecked.length)] : 'sol';
+  let selectedTypes = Array.from(document.querySelectorAll(`#${type}_${id} input:checked`)).map(cb => cb.value);
+  let pool = DEFINED_STRUCTURES[type].filter(s => selectedTypes.includes(s.name));
+  if (pool.length === 0) pool = DEFINED_STRUCTURES[type];
 
-    let selectedTypes = Array.from(document.querySelectorAll(`#${type}_${id} input:checked`)).map(cb => cb.value);
-    let pool = DEFINED_STRUCTURES[type].filter(s => selectedTypes.includes(s.name));
-    if (pool.length === 0) pool = DEFINED_STRUCTURES[type];
+  let categoryName = (type === 'intervals') ? 'המרווחים' :
+                     (type === 'chords' ? 'האקורדים המשולשים' :
+                     (type === 'septachords' ? 'הספטאקורדים' : 'הסולמות'));
 
-    let categoryName = (type === 'intervals') ? 'המרווחים' : 
-                       (type === 'chords' ? 'האקורדים המשולשים' : 
-                       (type === 'septachords' ? 'הספטאקורדים' : 'הסולמות'));
-    
-    let instructionPrefix = (skill === 'id') ? 'זהה/י את' : 'כתוב/י את';
-    let voiceNoteStr = (skill === 'write' && (type === 'chords' || type === 'septachords' || type === 'intervals')) ? `, מצליל ה${givenVoice === 'bass' ? 'בס' : 'סופרן'}` : '';
-    let exerciseNum = `<span class="exercise-num">${idx + 1}</span>`;
-    let fullInstructionTitle = SPECIAL[type] ? SPECIAL[type].title[skill] : `${instructionPrefix} ${categoryName} הבאים${voiceNoteStr}`;
+  let instructionPrefix = (skill === 'id') ? 'זהה/י את' : 'כתוב/י את';
+  let voiceNoteStr = (skill === 'write' && (type === 'chords' || type === 'septachords' || type === 'intervals')) ? `, מצליל ה${givenVoice === 'bass' ? 'בס' : 'סופרן'}` : '';
+  let title = SPECIAL[type] ? SPECIAL[type].title[skill] : `${instructionPrefix} ${categoryName} הבאים${voiceNoteStr}`;
 
-    let studentSVG = `<svg class="staff-svg" viewBox="0 0 750 75">`;
-    let answerSVG = `<svg class="staff-svg" viewBox="0 0 750 75">`;
+  const exercises = [];
+  let usedInThisRow = new Set();
+  let exerciseCount = SPECIAL[type] ? SPECIAL[type].count : (type === 'scales') ? 3 : 5;
+  let measureWidth = (710 - 20) / exerciseCount;
+  const m = { clef, title, type, skill, count: exerciseCount, mw: measureWidth, scaleLike: type === 'scales' || type === 'modes', ex: [] };
 
-    for (let l = 0; l < 5; l++) {
-      let lineY = 51 - l * 8;
-      let lineHTML = `<line x1="20" y1="${lineY}" x2="730" y2="${lineY}" stroke="${STAFF_INK}" stroke-width="0.9"/>`;
-      studentSVG += lineHTML; answerSVG += lineHTML;
+  for (let i = 0; i < exerciseCount; i++) {
+    let available = pool.filter(p => !usedInThisRow.has(p.name));
+    if (available.length === 0) available = pool;
+    let chosenStruct = available[Math.floor(Math.random() * available.length)];
+
+    if (SPECIAL[type]) {
+      const ex = specialExercise(type, skill, chosenStruct, clef, id, usedInThisRow);
+      if (ex) {
+        const first = ex.groups[0].notes[0];
+        exercises.push({
+          i, groups: ex.groups,
+          stu: ex.show === 'all' ? null : ex.show === 'first' ? [{ notes: [first], dx: 45, scale: true }] : [],
+          promptText: ex.prompt, solutionText: ex.solution, readText: ex.read, auto: false
+        });
+      }
+      continue;
     }
-    let borders = `<line x1="20" y1="19" x2="20" y2="51" stroke="${STAFF_INK}" stroke-width="1.2"/><line x1="730" y1="19" x2="730" y2="51" stroke="${STAFF_INK}" stroke-width="2"/>`;
-    studentSVG += borders; answerSVG += borders;
 
-    studentSVG += getClefSVG(clef); answerSVG += getClefSVG(clef);
-
-    let exercises = [];
-    let usedInThisRow = new Set();
-    let exerciseCount = SPECIAL[type] ? SPECIAL[type].count : (type === 'scales') ? 3 : 5;
-    let measureWidth = (710 - 20) / exerciseCount;
-
-    for (let i = 0; i < exerciseCount; i++) {
-      let measureX = 20 + i * measureWidth;
-      if (i > 0) {
-        let doubleBarLine = `
-          <line x1="${measureX - 3}" y1="19" x2="${measureX - 3}" y2="51" stroke="${STAFF_INK}" stroke-width="0.9"/>
-          <line x1="${measureX}" y1="19" x2="${measureX}" y2="51" stroke="${STAFF_INK}" stroke-width="1.6"/>
-        `;
-        studentSVG += doubleBarLine; answerSVG += doubleBarLine;
+    if (chosenStruct.type === 'key_signature') {
+      let maxAccLimit = parseInt(document.getElementById(`max_acc_${id}`)?.value || '6', 10);
+      let availableKeySigs = T.KEYS.filter(k => k.accCount <= maxAccLimit && !usedInThisRow.has(k.name));
+      if (availableKeySigs.length === 0) {
+        availableKeySigs = T.KEYS.filter(k => k.accCount <= maxAccLimit);
       }
+      if (availableKeySigs.length === 0) availableKeySigs = T.KEYS;
 
-      let available = pool.filter(p => !usedInThisRow.has(p.name));
-      if (available.length === 0) available = pool;
-      let chosenStruct = available[Math.floor(Math.random() * available.length)];
+      let keySig = availableKeySigs[Math.floor(Math.random() * availableKeySigs.length)];
+      usedInThisRow.add(keySig.name);
+      exercises.push({ i, groups: [], stu: null, keySig, promptText: (skill === 'write') ? keySig.name : '', solutionText: keySig.name, readText: 'סימני מפתח', auto: false });
+    } else {
+      let chordData = null;
+      let baseLine, baseAcc;
 
-      if (SPECIAL[type]) {
-        const ex = specialExercise(type, skill, chosenStruct, clef, id, usedInThisRow);
-        if (ex) {
-          const draw = notes => ex.groups.map(g => notes(g)).join('');
-          answerSVG += draw(g => renderNotes(g.notes, measureX + g.dx, g.scale));
-          if (ex.show === 'all') studentSVG += draw(g => renderNotes(g.notes, measureX + g.dx, g.scale));
-          if (ex.show === 'first') studentSVG += renderNoteGraphic(measureX + 45, ex.groups[0].notes[0].absLine, ex.groups[0].notes[0].acc, false);
-          exercises.push({ solutionText: ex.solution, promptText: ex.prompt, readPitchesText: ex.read });
-        }
-        continue;
-      }
-
-      if (chosenStruct.type === 'key_signature') {
+      if (type === 'scales') {
         let maxAccLimit = parseInt(document.getElementById(`max_acc_${id}`)?.value || '6', 10);
-        let availableKeySigs = T.KEYS.filter(k => k.accCount <= maxAccLimit && !usedInThisRow.has(k.name));
-        if (availableKeySigs.length === 0) {
-          availableKeySigs = T.KEYS.filter(k => k.accCount <= maxAccLimit);
-        }
-        if (availableKeySigs.length === 0) availableKeySigs = T.KEYS;
-        
-        let keySig = availableKeySigs[Math.floor(Math.random() * availableKeySigs.length)];
-        usedInThisRow.add(keySig.name);
+        const isMajor = chosenStruct.struct.id === 'major';
+        const scaleKey = k => `${k.name}_${chosenStruct.name}`;
+        let keys = T.KEYS.filter(k => k.accCount <= maxAccLimit && !usedInThisRow.has(scaleKey(k)));
+        if (keys.length === 0) keys = T.KEYS.filter(k => k.accCount <= maxAccLimit);
 
-        for (let k = 0; k < keySig.accCount; k++) {
-          let accSvg = renderKeyAccidental(measureX, k, keySig.accType, clef);
-          if (skill !== 'write') studentSVG += accSvg;
-          answerSVG += accSvg;
-        }
+        let chosenKey = keys[Math.floor(Math.random() * keys.length)];
+        usedInThisRow.add(scaleKey(chosenKey));
 
-        let solutionText = keySig.name;
-        let promptText = (skill === 'write') ? keySig.name : '';
-        exercises.push({ solutionText, promptText, readPitchesText: 'סימני מפתח' });
+        const [rootLetter, rootAcc] = isMajor ? chosenKey.major : chosenKey.minor;
+        baseLine = T.lineForLetter(rootLetter, clef, -2);
+        baseAcc = rootAcc;
+        chordData = T.build(chosenStruct.struct, { line: baseLine, acc: baseAcc, clef });
+        chordData.notes = chordData.notes.slice(0, 7);
       } else {
-        let chordData = null;
-        let baseLine, baseAcc;
-
-        if (type === 'scales') {
-          let maxAccLimit = parseInt(document.getElementById(`max_acc_${id}`)?.value || '6', 10);
-          const isMajor = chosenStruct.struct.id === 'major';
-          const scaleKey = k => `${k.name}_${chosenStruct.name}`;
-          let keys = T.KEYS.filter(k => k.accCount <= maxAccLimit && !usedInThisRow.has(scaleKey(k)));
-          if (keys.length === 0) keys = T.KEYS.filter(k => k.accCount <= maxAccLimit);
-
-          let chosenKey = keys[Math.floor(Math.random() * keys.length)];
-          usedInThisRow.add(scaleKey(chosenKey));
-
-          const [rootLetter, rootAcc] = isMajor ? chosenKey.major : chosenKey.minor;
-          baseLine = T.lineForLetter(rootLetter, clef, -2);
-          baseAcc = rootAcc;
-          chordData = T.build(chosenStruct.struct, { line: baseLine, acc: baseAcc, clef });
-          chordData.notes = chordData.notes.slice(0, 7);
-        } else {
-          usedInThisRow.add(chosenStruct.name);
-          let attempts = 0;
-          while (attempts < 500) {
-            if (skill === 'write' && (type === 'chords' || type === 'septachords' || type === 'intervals')) {
-              if (givenVoice === 'bass') {
-                baseLine = Math.floor(Math.random() * 3) - 2; 
-              } else {
-                baseLine = Math.floor(Math.random() * 4) + 3; // 3, 4, 5, 6
-              }
+        usedInThisRow.add(chosenStruct.name);
+        let attempts = 0;
+        while (attempts < 500) {
+          if (skill === 'write' && (type === 'chords' || type === 'septachords' || type === 'intervals')) {
+            if (givenVoice === 'bass') {
+              baseLine = Math.floor(Math.random() * 3) - 2;
             } else {
-              baseLine = Math.floor(Math.random() * 5) - 1; 
+              baseLine = Math.floor(Math.random() * 4) + 3; // 3, 4, 5, 6
             }
-
-            baseAcc = (!row.dataset.noAcc && Math.random() < 0.2) ? (Math.random() < 0.5 ? -1 : 1) : 0; 
-            chordData = buildNotesForStructure(baseLine, baseAcc, chosenStruct, clef, (type === 'chords' || type === 'septachords' || type === 'intervals') ? givenVoice : 'bass');
-            
-            let maxAbsLine = Math.max(...chordData.notes.map(n => n.absLine));
-            let minAbsLine = Math.min(...chordData.notes.map(n => n.absLine));
-            
-            let isSopranoValid = (skill === 'write' && givenVoice === 'soprano') ? (maxAbsLine >= 3) : true;
-
-            if (isSopranoValid && maxAbsLine <= 6 && minAbsLine >= -3 && chordData.notes.every(n => Math.abs(n.acc) <= 1)) {
-              break;
-            }
-            attempts++;
-          }
-        }
-
-        let parsedNotes = chordData.notes;
-        let rootNoteName = chordData.root.name;
-        let readPitchesText = parsedNotes.map(n => n.name).join('-');
-
-        let solutionText = (type === 'scales') ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` :
-                           (type === 'intervals') ? `${chosenStruct.name}` :
-                           `${rootNoteName} ${chosenStruct.name}`;
-
-        let promptText = (skill === 'write') ? (type === 'scales' ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` : `${chosenStruct.name}`) : '';
-        exercises.push({ solutionText, promptText, readPitchesText });
-
-        let noteX = measureX + (type === 'scales' ? 55 : 70);
-
-        if (skill === 'write') {
-          let givenNoteIdx = (givenVoice === 'soprano' && (type === 'chords' || type === 'septachords' || type === 'intervals')) ? (parsedNotes.length - 1) : 0;
-          let givenNote = parsedNotes[givenNoteIdx];
-
-          if (type === 'scales') {
-            let baseGraphic = renderNoteGraphic(measureX + 45, parsedNotes[0].absLine, parsedNotes[0].acc, false);
-            studentSVG += baseGraphic;
           } else {
-            let g = renderNoteGraphic(noteX, givenNote.absLine, givenNote.acc, false);
-            studentSVG += g;
+            baseLine = Math.floor(Math.random() * 5) - 1;
           }
 
-          answerSVG += renderNotes(parsedNotes, type === 'scales' ? measureX + 45 : noteX, type === 'scales');
-        } else {
-          let g = renderNotes(parsedNotes, type === 'scales' ? measureX + 45 : noteX, type === 'scales');
-          studentSVG += g; answerSVG += g;
+          baseAcc = (!row.dataset.noAcc && Math.random() < 0.2) ? (Math.random() < 0.5 ? -1 : 1) : 0;
+          chordData = buildNotesForStructure(baseLine, baseAcc, chosenStruct, clef, (type === 'chords' || type === 'septachords' || type === 'intervals') ? givenVoice : 'bass');
+
+          let maxAbsLine = Math.max(...chordData.notes.map(n => n.absLine));
+          let minAbsLine = Math.min(...chordData.notes.map(n => n.absLine));
+
+          let isSopranoValid = (skill === 'write' && givenVoice === 'soprano') ? (maxAbsLine >= 3) : true;
+
+          if (isSopranoValid && maxAbsLine <= 6 && minAbsLine >= -3 && chordData.notes.every(n => Math.abs(n.acc) <= 1)) {
+            break;
+          }
+          attempts++;
         }
       }
+
+      let parsedNotes = chordData.notes;
+      let rootNoteName = chordData.root.name;
+      let readText = parsedNotes.map(n => n.name).join('-');
+
+      let solutionText = (type === 'scales') ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` :
+                         (type === 'intervals') ? `${chosenStruct.name}` :
+                         `${rootNoteName} ${chosenStruct.name}`;
+      let promptText = (skill === 'write') ? (type === 'scales' ? `סולם ${parsedNotes[0].name} ${chosenStruct.name}` : `${chosenStruct.name}`) : '';
+
+      const isScale = type === 'scales';
+      const groups = [{ notes: parsedNotes, dx: isScale ? 45 : 70, scale: isScale }];
+      let stu = null;
+      if (skill === 'write') {
+        let givenNoteIdx = (givenVoice === 'soprano' && (type === 'chords' || type === 'septachords' || type === 'intervals')) ? (parsedNotes.length - 1) : 0;
+        stu = [{ notes: [isScale ? parsedNotes[0] : parsedNotes[givenNoteIdx]], dx: isScale ? 45 : 70, scale: isScale }];
+      }
+      exercises.push({ i, groups, stu, promptText, solutionText, readText, auto: true });
     }
+  }
+  m.ex = exercises;
+  return m;
+}
 
-    studentSVG += `</svg>`;
-    answerSVG += `</svg>`;
+// מיקום ראש התו של תו בקבוצה (בתוך החמשה, לפי תחילת התיבה mx)
+function notePos(g, i, mx) {
+  let x = mx + g.dx;
+  if (g.scale) x += i * 26;
+  else if (T.chordLayout(g.notes)[i].shifted) x += 10;
+  return { x, y: T.svg.lineY(STAFF, g.notes[i].absLine) };
+}
 
-    let cellWidth = (100 / exerciseCount).toFixed(2);
-    let studentAnsHTML = `<div class="answer-row">${exercises.map(e => `<div class="answer-cell" style="width: ${cellWidth}%;">${e.promptText || '<span class="answer-line"></span>'}</div>`).join('')}</div>`;
-    let answerAnsHTML = `<div class="answer-row">${exercises.map(e => `
-      <div class="answer-cell" style="width: ${cellWidth}%;">
-        <div class="read-text">${e.readPitchesText}</div>
-        <div class="solution-text">${e.solutionText}</div>
-      </div>
-    `).join('')}</div>`;
+function rowSVG(r, ri, which) {
+  let svg = `<svg class="staff-svg" viewBox="0 0 750 75" data-row="${ri}" data-which="${which}">`;
+  for (let l = 0; l < 5; l++) {
+    svg += `<line x1="20" y1="${51 - l * 8}" x2="730" y2="${51 - l * 8}" stroke="${STAFF_INK}" stroke-width="0.9"/>`;
+  }
+  svg += `<line x1="20" y1="19" x2="20" y2="51" stroke="${STAFF_INK}" stroke-width="1.2"/><line x1="730" y1="19" x2="730" y2="51" stroke="${STAFF_INK}" stroke-width="2"/>`;
+  svg += getClefSVG(r.clef);
+  r.ex.forEach(ex => {
+    const mx = 20 + ex.i * r.mw;
+    if (ex.i > 0) {
+      svg += `<line x1="${mx - 3}" y1="19" x2="${mx - 3}" y2="51" stroke="${STAFF_INK}" stroke-width="0.9"/><line x1="${mx}" y1="19" x2="${mx}" y2="51" stroke="${STAFF_INK}" stroke-width="1.6"/>`;
+    }
+    if (ex.keySig) {
+      if (which === 'a' || r.skill !== 'write') {
+        for (let k = 0; k < ex.keySig.accCount; k++) svg += renderKeyAccidental(mx, k, ex.keySig.accType, r.clef);
+      }
+      return;
+    }
+    const groups = which === 's' && ex.stu ? ex.stu : ex.groups;
+    groups.forEach(g => { svg += renderNotes(g.notes, mx + g.dx, g.scale); });
+  });
+  if (edit && edit.row === ri && edit.which === which && edit.sel) {
+    const ex = r.ex[edit.sel.e], g = (which === 's' && ex.stu ? ex.stu : ex.groups)[edit.sel.g];
+    if (g && g.notes[edit.sel.n]) {
+      const p = notePos(g, edit.sel.n, 20 + ex.i * r.mw);
+      svg += `<ellipse cx="${p.x + 4}" cy="${p.y}" rx="10" ry="7" fill="none" stroke="#2f6fdb" stroke-width="1.5"/>`;
+    }
+  }
+  return svg + `</svg>`;
+}
 
-    const staffDiv = document.createElement('div');
-    staffDiv.className = 'staff-system';
-    staffDiv.innerHTML = `<div class="exercise-title">${exerciseNum}<span dir="rtl">${fullInstructionTitle}:</span></div>${studentSVG}${studentAnsHTML}`;
-    studentContainer.appendChild(staffDiv);
+function rowSystem(r, ri, which) {
+  const editing = edit && edit.row === ri && edit.which === which;
+  const cellWidth = (100 / r.count).toFixed(2);
+  const cells = r.ex.map((e, k) => which === 's'
+    ? `<div class="answer-cell" style="width: ${cellWidth}%;"${editing && e.promptText ? ` contenteditable="true" data-field="promptText" data-e="${k}"` : ''}>${e.promptText || '<span class="answer-line"></span>'}</div>`
+    : `<div class="answer-cell" style="width: ${cellWidth}%;">
+        <div class="read-text">${e.readText}</div>
+        <div class="solution-text"${editing ? ` contenteditable="true" data-field="solutionText" data-e="${k}"` : ''}>${e.solutionText}</div>
+      </div>`).join('');
+  const bar = editing ? `<div class="edit-bar">
+      <span class="edit-hint">${edit.sel ? 'התו הנבחר:' : 'לחצו על החמשה: לבחירת תו או להוספת תו'}</span>
+      ${[['up', '▲', 'למעלה'], ['down', '▼', 'למטה'], ['-1', '♭', 'במול'], ['0', '♮', 'בקאר'], ['1', '♯', 'דיאז'], ['del', '🗑', 'מחיקת התו']]
+        .map(([op, t, tip]) => `<button type="button" data-op="${op}" title="${tip}" aria-label="${tip}"${edit.sel ? '' : ' disabled'}>${t}</button>`).join('')}
+    </div>` : '';
+  return `<div class="exercise-title"><span class="exercise-num">${ri + 1}</span><span dir="rtl">${r.title}:</span>
+      <button type="button" class="edit-btn" data-row="${ri}" data-which="${which}">${editing ? 'סיום' : 'עריכה'}</button></div>
+    ${rowSVG(r, ri, which)}${bar}<div class="answer-row">${cells}</div>`;
+}
 
-    const ansDiv = document.createElement('div');
-    ansDiv.className = 'staff-system';
-    ansDiv.innerHTML = `<div class="exercise-title">${exerciseNum}<span dir="rtl">${fullInstructionTitle}:</span></div>${answerSVG}${answerAnsHTML}`;
-    answersContainer.appendChild(ansDiv);
+function renderRow(ri) {
+  [['s', 'stavesContainer'], ['a', 'answersStavesContainer']].forEach(([which, cid]) => {
+    const el = document.getElementById(cid).children[ri];
+    if (el) el.innerHTML = rowSystem(sheetModel[ri], ri, which);
   });
 }
+
+function renderSheetModel() {
+  [['s', 'stavesContainer'], ['a', 'answersStavesContainer']].forEach(([which, cid]) => {
+    const c = document.getElementById(cid);
+    c.innerHTML = '';
+    sheetModel.forEach((r, ri) => {
+      const d = document.createElement('div');
+      d.className = 'staff-system';
+      d.innerHTML = rowSystem(r, ri, which);
+      c.appendChild(d);
+    });
+  });
+}
+
+// ----- עריכה -----
+function setEdit(next) {
+  const prev = edit;
+  edit = next;
+  if (prev) renderRow(prev.row);
+  if (next) renderRow(next.row);
+}
+
+function editGroups(ex) { return edit.which === 's' && ex.stu ? ex.stu : ex.groups; }
+
+function afterEdit(r, ex) {
+  if (ex.auto) ex.readText = ex.groups.flatMap(g => g.notes).map(n => n.name).join('-');
+  renderRow(edit.row);
+}
+
+function svgPoint(svg, ev) {
+  const pt = svg.createSVGPoint();
+  pt.x = ev.clientX; pt.y = ev.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+function onStaffClick(svg, ev) {
+  const r = sheetModel[edit.row];
+  const p = svgPoint(svg, ev);
+  const e = Math.max(0, Math.min(r.count - 1, Math.floor((p.x - 20) / r.mw)));
+  const ex = r.ex.find(x => x.i === e);
+  if (!ex || ex.keySig) return;
+  const ei = r.ex.indexOf(ex), mx = 20 + e * r.mw, groups = editGroups(ex);
+  let best = null, bestD = Infinity;
+  groups.forEach((g, gi) => g.notes.forEach((n, ni) => {
+    const q = notePos(g, ni, mx), dx = Math.abs(q.x + 4 - p.x), dy = Math.abs(q.y - p.y);
+    if (dx <= 13 && dy <= 6 && dx * dx + dy * dy < bestD) { bestD = dx * dx + dy * dy; best = { e: ei, g: gi, n: ni }; }
+  }));
+  if (best) { edit.sel = best; return renderRow(edit.row); }
+
+  const note = T.note(Math.max(-5, Math.min(13, Math.round((STAFF.bottomY - p.y) / 4))), 0, r.clef);
+  let gi = groups.findIndex(g => p.x >= mx + g.dx - 14 && p.x <= mx + g.dx + (g.scale ? (g.notes.length - 1) * 26 : 0) + 14);
+  let g = groups[gi];
+  if (g && g.scale && g.notes.length >= 8) return;
+  if (!g) {
+    g = { notes: [], dx: Math.max(20, Math.min(r.mw - 30, Math.round(p.x - mx))), scale: r.scaleLike };
+    groups.push(g); groups.sort((a, b) => a.dx - b.dx); gi = groups.indexOf(g);
+  }
+  if (g.scale) {
+    let at = g.notes.findIndex((_, k) => notePos(g, k, mx).x > p.x);
+    if (at < 0) at = g.notes.length;
+    g.notes.splice(at, 0, note);
+  } else {
+    g.notes.push(note); g.notes.sort((a, b) => a.absLine - b.absLine);
+  }
+  edit.sel = { e: ei, g: gi, n: g.notes.indexOf(note) };
+  afterEdit(r, ex);
+}
+
+function editOp(op) {
+  const r = sheetModel[edit.row], s = edit.sel;
+  if (!s) return;
+  const ex = r.ex[s.e], groups = editGroups(ex), g = groups[s.g], n = g.notes[s.n];
+  if (op === 'del') {
+    g.notes.splice(s.n, 1);
+    if (!g.notes.length) groups.splice(s.g, 1);
+    edit.sel = null;
+  } else {
+    const line = op === 'up' ? n.absLine + 1 : op === 'down' ? n.absLine - 1 : n.absLine;
+    if (line < -5 || line > 13) return;
+    const nn = T.note(line, /^-?\d$/.test(op) ? +op : n.acc, r.clef);
+    g.notes[s.n] = nn;
+    if (!g.scale) { g.notes.sort((a, b) => a.absLine - b.absLine); s.n = g.notes.indexOf(nn); }
+  }
+  afterEdit(r, ex);
+}
+
+document.addEventListener('click', ev => {
+  const btn = ev.target.closest('.edit-btn');
+  if (btn) {
+    const row = +btn.dataset.row, same = edit && edit.row === row && edit.which === btn.dataset.which;
+    return setEdit(same ? null : { which: btn.dataset.which, row, sel: null });
+  }
+  if (!edit) return;
+  const op = ev.target.closest('.edit-bar button');
+  if (op) return editOp(op.dataset.op);
+  const svg = ev.target.closest('svg.staff-svg');
+  if (svg && +svg.dataset.row === edit.row && svg.dataset.which === edit.which) onStaffClick(svg, ev);
+});
+
+// עריכת הטקסט שמתחת לחמשה (שם התרגיל / הפתרון)
+document.addEventListener('input', ev => {
+  const el = ev.target.closest('[data-field]');
+  if (el && edit) sheetModel[edit.row].ex[+el.dataset.e][el.dataset.field] = el.innerHTML;
+});
 
 function toggleAnswersPage() {
   const ansSheet = document.getElementById('answersheet-a4');
@@ -1080,7 +1197,9 @@ async function downloadPDF(versions = 1) {
   const eyebrows = [document.getElementById('sheetEyebrow'), document.getElementById('answersEyebrow')];
   const eyebrowText = eyebrows.map(e => e.textContent);
   const wasHidden = ansSheet.style.display === 'none';
+  if (edit) setEdit(null);
   pages.classList.remove('fit');
+  pages.classList.add('capturing');
   ansSheet.style.display = 'flex';
 
   const shots = [[], []];
@@ -1101,6 +1220,7 @@ async function downloadPDF(versions = 1) {
   eyebrows.forEach((e, k) => e.textContent = eyebrowText[k]);
   if (wasHidden) ansSheet.style.display = 'none';
   pages.classList.add('fit');
+  pages.classList.remove('capturing');
   pdf.save(versions > 1 ? `דפי_תרגול_${versions}_גרסאות.pdf` : 'דפי_תרגול.pdf');
 }
 
